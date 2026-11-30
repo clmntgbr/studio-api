@@ -194,6 +194,7 @@ func (r *mediaReadRepository) GetConfiguration(ctx context.Context, mediaFileID 
 		Language             *string         `gorm:"column:language"`
 		MasterSplit          string          `gorm:"column:master_split"`
 		BurnSubtitles        bool            `gorm:"column:burn_subtitles"`
+		RenderMaster         bool            `gorm:"column:render_master"`
 		OutputPresetID       *uuid.UUID      `gorm:"column:output_preset_id"`
 		Settings             json.RawMessage `gorm:"column:settings"`
 		UpdatedAt            time.Time       `gorm:"column:updated_at"`
@@ -228,6 +229,7 @@ func (r *mediaReadRepository) GetConfiguration(ctx context.Context, mediaFileID 
 		Language:             row.Language,
 		MasterSplit:          row.MasterSplit,
 		BurnSubtitles:        row.BurnSubtitles,
+		RenderMaster:         row.RenderMaster,
 		OutputPresetID:       row.OutputPresetID,
 		Settings:             settings,
 		UpdatedAt:            row.UpdatedAt,

@@ -161,6 +161,19 @@ func SkipStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uui
 	return repo.UpdateStep(ctx, step)
 }
 
+// EnsurePendingStep creates a step row in pending if missing (placeholder until work starts).
+// Never changes an existing row — safe to call on every media create / ready transition.
+func EnsurePendingStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind) error {
+	step, err := repo.GetStep(ctx, mediaID, kind)
+	if err != nil {
+		return err
+	}
+	if step != nil {
+		return nil
+	}
+	return repo.SaveStep(ctx, domainmedia.NewProcessingStep(mediaID, kind))
+}
+
 // QueueStep marks a processing step as queued.
 func QueueStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
 	return queueStep(ctx, repo, mediaID, kind, at)

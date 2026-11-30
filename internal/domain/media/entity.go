@@ -364,6 +364,7 @@ type Configuration struct {
 	Language             *string
 	MasterSplit          string // "" | parts:N | durationMs:N — one value for master TikTok splits
 	BurnSubtitles        bool
+	RenderMaster         bool       // include full master when Render is clicked
 	OutputPresetID       *uuid.UUID // last selected render format
 	Settings             json.RawMessage
 	UpdatedAt            time.Time
@@ -387,6 +388,7 @@ func DefaultConfiguration(mediaFileID uuid.UUID) *Configuration {
 		Language:             nil, // always auto (transcribe language detection)
 		MasterSplit:          "",
 		BurnSubtitles:        false,
+		RenderMaster:         true,
 		OutputPresetID:       nil,
 		Settings:             json.RawMessage(`{}`),
 		UpdatedAt:            time.Now().UTC(),

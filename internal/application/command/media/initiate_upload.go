@@ -79,6 +79,7 @@ func (h *InitiateUploadHandler) Handle(ctx context.Context, cmd InitiateUploadCo
 	m.StorageKey = &key
 
 	cfg := domainmedia.DefaultConfiguration(m.ID)
+	renderStep := domainmedia.NewProcessingStep(m.ID, domainmedia.StepRender)
 
 	var uploadID string
 	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
@@ -86,6 +87,9 @@ func (h *InitiateUploadHandler) Handle(ctx context.Context, cmd InitiateUploadCo
 			return err
 		}
 		if err := h.media.SaveConfiguration(txCtx, cfg); err != nil {
+			return err
+		}
+		if err := h.media.SaveStep(txCtx, renderStep); err != nil {
 			return err
 		}
 		return h.outbox.StoreEvents(txCtx, m.PullEvents())

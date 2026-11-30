@@ -51,8 +51,13 @@ func (f *fakeReadyMediaRepo) UpdateConfiguration(context.Context, *domainmedia.C
 func (f *fakeReadyMediaRepo) GetAssetByKind(context.Context, uuid.UUID, string) (*domainmedia.Asset, error) {
 	panic("unused")
 }
-func (f *fakeReadyMediaRepo) SaveStep(context.Context, *domainmedia.ProcessingStep) error {
-	panic("unused")
+func (f *fakeReadyMediaRepo) SaveStep(_ context.Context, step *domainmedia.ProcessingStep) error {
+	if f.steps == nil {
+		f.steps = map[domainmedia.StepKind]*domainmedia.ProcessingStep{}
+	}
+	cp := *step
+	f.steps[step.Kind] = &cp
+	return nil
 }
 func (f *fakeReadyMediaRepo) UpdateStep(context.Context, *domainmedia.ProcessingStep) error {
 	panic("unused")

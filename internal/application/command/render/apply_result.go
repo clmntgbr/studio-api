@@ -67,9 +67,7 @@ func (h *ApplyResultHandler) Fail(ctx context.Context, cmd FailCommand) error {
 	if err := h.renders.Update(ctx, r); err != nil {
 		return err
 	}
-	if r.Kind == domainrender.KindMaster && h.media != nil && r.MediaFileID != uuid.Nil {
-		_ = mediacmd.FailStep(ctx, h.media, r.MediaFileID, domainmedia.StepRender, now, msg)
-	}
+	_ = finishRenderStepIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, r.MediaFileID, now, msg)
 	_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, r.MediaFileID)
 	h.publish(ctx, realtime.ActionRenderFailed, r, map[string]any{
 		"renderId": r.ID.String(),
@@ -110,14 +108,35 @@ func (h *ApplyResultHandler) Handle(ctx context.Context, cmd ApplyResultCommand)
 	if err := h.renders.Update(ctx, r); err != nil {
 		return errors.New("failed to apply render result")
 	}
-	if r.Kind == domainrender.KindMaster && h.media != nil && r.MediaFileID != uuid.Nil {
-		_ = mediacmd.CompleteStep(ctx, h.media, r.MediaFileID, domainmedia.StepRender, now)
-	}
+	_ = finishRenderStepIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, r.MediaFileID, now, "")
 	_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, r.MediaFileID)
 	h.publish(ctx, realtime.ActionRenderCompleted, r, map[string]any{
 		"renderId": r.ID.String(),
 	})
 	return nil
+}
+
+// finishRenderStepIfIdle closes the media "render" step once no encodes remain in flight.
+// failedMsg empty → completed; non-empty → failed (last terminal event when idle).
+func finishRenderStepIfIdle(
+	ctx context.Context,
+	media domainmedia.WriteRepository,
+	hasInFlight func(context.Context, uuid.UUID) (bool, error),
+	mediaID uuid.UUID,
+	at time.Time,
+	failedMsg string,
+) error {
+	if media == nil || mediaID == uuid.Nil || hasInFlight == nil {
+		return nil
+	}
+	busy, err := hasInFlight(ctx, mediaID)
+	if err != nil || busy {
+		return err
+	}
+	if failedMsg != "" {
+		return mediacmd.FailStep(ctx, media, mediaID, domainmedia.StepRender, at, failedMsg)
+	}
+	return mediacmd.CompleteStep(ctx, media, mediaID, domainmedia.StepRender, at)
 }
 
 func (h *ApplyResultHandler) publish(ctx context.Context, action string, r *domainrender.Render, payload map[string]any) {

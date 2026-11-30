@@ -86,6 +86,10 @@ func tryMarkMediaReady(ctx context.Context, repo domainmedia.WriteRepository, ou
 
 	m.MarkReady()
 	return repo.WithTransaction(ctx, func(txCtx context.Context) error {
+		// Render is on-demand but the step row must always exist for the Steps UI.
+		if err := EnsurePendingStep(txCtx, repo, mediaID, domainmedia.StepRender); err != nil {
+			return err
+		}
 		if err := repo.Update(txCtx, m); err != nil {
 			return err
 		}

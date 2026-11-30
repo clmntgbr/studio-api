@@ -62,6 +62,7 @@ type MediaConfigurationModel struct {
 	Language             *string      `gorm:"column:language"`
 	MasterSplit          string       `gorm:"column:master_split"`
 	BurnSubtitles        bool         `gorm:"column:burn_subtitles"`
+	RenderMaster         bool         `gorm:"column:render_master"`
 	OutputPresetID       *uuid.UUID   `gorm:"column:output_preset_id"`
 	Settings             dbtype.JSONB `gorm:"column:settings"`
 	UpdatedAt            time.Time    `gorm:"column:updated_at"`

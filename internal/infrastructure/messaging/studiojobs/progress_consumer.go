@@ -128,11 +128,9 @@ func (c *ProgressConsumer) handleRenderProgress(ctx context.Context, renderID uu
 		"message":  pp.Message,
 	}
 	var mediaID uuid.UUID
-	var kind domainrender.Kind
 	if c.renderRepo != nil {
 		if r, err := c.renderRepo.GetByID(ctx, renderID); err == nil && r != nil {
 			mediaID = r.MediaFileID
-			kind = r.Kind
 			payload["mediaFileId"] = r.MediaFileID.String()
 			if r.Status != domainrender.StatusCompleted &&
 				r.Status != domainrender.StatusFailed &&
@@ -154,7 +152,7 @@ func (c *ProgressConsumer) handleRenderProgress(ctx context.Context, renderID uu
 	if mediaID == uuid.Nil {
 		return nil
 	}
-	if c.steps != nil && kind == domainrender.KindMaster {
+	if c.steps != nil {
 		_ = mediacmd.MarkStepRunning(ctx, c.steps, mediaID, domainmedia.StepRender, time.Now().UTC())
 		_ = c.publisher.ToMedia(ctx, realtime.EntityMedia, realtime.ActionProgress, mediaID.String(), map[string]any{
 			"mediaId": mediaID.String(),

@@ -262,6 +262,7 @@ type updateConfigurationBody struct {
 	FalseStartsEnabled *bool   `json:"falseStartsEnabled"`
 	MasterSplit        *string `json:"masterSplit" validate:"omitempty,max=64"`
 	BurnSubtitles        *bool    `json:"burnSubtitles"`
+	RenderMaster         *bool    `json:"renderMaster"`
 	// Empty string clears the preset; non-empty must be a UUID (validated below).
 	OutputPresetID *string `json:"outputPresetId" validate:"omitempty"`
 }
@@ -343,6 +344,7 @@ func (h *MediaHandler) UpdateConfiguration(c fiber.Ctx) error {
 		FalseStartsEnabled: body.FalseStartsEnabled,
 		MasterSplit:        body.MasterSplit,
 		BurnSubtitles:        body.BurnSubtitles,
+		RenderMaster:         body.RenderMaster,
 		OutputPresetID:       presetID,
 		ClearOutputPresetID:  clearPreset,
 	})

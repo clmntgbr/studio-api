@@ -253,15 +253,13 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 			return nil, err
 		}
 		now := time.Now().UTC()
-		if kind == domainrender.KindMaster {
-			if err := mediacmd.RequeueStep(ctx, h.media, cmd.MediaID, domainmedia.StepRender, now); err != nil {
-				r.Status = domainrender.StatusFailed
-				msg := "failed to queue render step"
-				r.ErrorMessage = &msg
-				_ = h.renders.Update(ctx, r)
-				_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
-				return nil, err
-			}
+		if err := mediacmd.RequeueStep(ctx, h.media, cmd.MediaID, domainmedia.StepRender, now); err != nil {
+			r.Status = domainrender.StatusFailed
+			msg := "failed to queue render step"
+			r.ErrorMessage = &msg
+			_ = h.renders.Update(ctx, r)
+			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
+			return nil, err
 		}
 		if err := mediacmd.QueueStep(ctx, h.media, firstMediaID, domainmedia.StepReframe, now); err != nil {
 			r.Status = domainrender.StatusFailed
@@ -321,24 +319,20 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 	if err := mediacmd.MarkMediaRendering(ctx, h.media, cmd.MediaID); err != nil {
 		return nil, err
 	}
-	if kind == domainrender.KindMaster {
-		if err := mediacmd.RequeueStep(ctx, h.media, cmd.MediaID, domainmedia.StepRender, time.Now().UTC()); err != nil {
-			r.Status = domainrender.StatusFailed
-			msg := "failed to queue render step"
-			r.ErrorMessage = &msg
-			_ = h.renders.Update(ctx, r)
-			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
-			return nil, err
-		}
+	if err := mediacmd.RequeueStep(ctx, h.media, cmd.MediaID, domainmedia.StepRender, time.Now().UTC()); err != nil {
+		r.Status = domainrender.StatusFailed
+		msg := "failed to queue render step"
+		r.ErrorMessage = &msg
+		_ = h.renders.Update(ctx, r)
+		_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
+		return nil, err
 	}
 	if err := h.jobs.PublishRenderJob(ctx, r.ID.String(), rawPlan); err != nil {
 		r.Status = domainrender.StatusFailed
 		msg := "failed to enqueue render"
 		r.ErrorMessage = &msg
 		_ = h.renders.Update(ctx, r)
-		if kind == domainrender.KindMaster {
-			_ = mediacmd.FailStep(ctx, h.media, cmd.MediaID, domainmedia.StepRender, time.Now().UTC(), msg)
-		}
+		_ = mediacmd.FailStep(ctx, h.media, cmd.MediaID, domainmedia.StepRender, time.Now().UTC(), msg)
 		_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
 		return nil, errors.New("failed to enqueue render")
 	}

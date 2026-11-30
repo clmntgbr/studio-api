@@ -197,6 +197,7 @@ type MediaConfigurationResponse struct {
 	Language             *string   `json:"language,omitempty"`
 	MasterSplit          string    `json:"masterSplit"`
 	BurnSubtitles        bool      `json:"burnSubtitles"`
+	RenderMaster         bool      `json:"renderMaster"`
 	OutputPresetID       *string   `json:"outputPresetId,omitempty"`
 	UpdatedAt            time.Time `json:"updatedAt"`
 }
@@ -225,6 +226,7 @@ func NewMediaConfigurationResponse(cfg *domainmedia.Configuration) MediaConfigur
 		Language:             cfg.Language,
 		MasterSplit:          cfg.MasterSplit,
 		BurnSubtitles:        cfg.BurnSubtitles,
+		RenderMaster:         cfg.RenderMaster,
 		OutputPresetID:       presetID,
 		UpdatedAt:            cfg.UpdatedAt,
 	}

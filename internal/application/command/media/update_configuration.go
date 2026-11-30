@@ -27,6 +27,7 @@ type UpdateConfigurationCommand struct {
 	FalseStartsEnabled   *bool
 	MasterSplit          *string // "" | parts:N | durationMs:N
 	BurnSubtitles        *bool
+	RenderMaster         *bool
 	OutputPresetID       *uuid.UUID
 	ClearOutputPresetID  bool // explicit clear when client sends null preset
 }
@@ -61,6 +62,7 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 		cmd.FalseStartsEnabled != nil
 	outputTouch := cmd.MasterSplit != nil ||
 		cmd.BurnSubtitles != nil ||
+		cmd.RenderMaster != nil ||
 		cmd.OutputPresetID != nil ||
 		cmd.ClearOutputPresetID
 	if silenceTouch && !m.Editable() {
@@ -137,6 +139,9 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 	}
 	if cmd.BurnSubtitles != nil {
 		cfg.BurnSubtitles = *cmd.BurnSubtitles
+	}
+	if cmd.RenderMaster != nil {
+		cfg.RenderMaster = *cmd.RenderMaster
 	}
 	if cmd.ClearOutputPresetID {
 		cfg.OutputPresetID = nil
