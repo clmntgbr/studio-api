@@ -23,6 +23,7 @@ func main() {
 	defer cancel()
 
 	if err := transcribe.Run(ctx, cfg); err != nil {
-		log.Fatalf("worker-transcribe stopped: %v", err)
+		log.Printf("worker-transcribe stopped: %v", err)
+		return
 	}
 }

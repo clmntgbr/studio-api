@@ -2,6 +2,7 @@ package media
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	domainmedia "go-api/internal/domain/media"
@@ -203,7 +204,7 @@ func TestMarkMediaRendering_FromProcessing(t *testing.T) {
 	repo := &fakeReadyMediaRepo{
 		media: &domainmedia.MediaFile{ID: id, Status: domainmedia.StatusProcessing},
 	}
-	if err := MarkMediaRendering(context.Background(), repo, id); err != ErrMediaNotReady {
+	if err := MarkMediaRendering(context.Background(), repo, id); !errors.Is(err, ErrMediaNotReady) {
 		t.Fatalf("err=%v", err)
 	}
 }

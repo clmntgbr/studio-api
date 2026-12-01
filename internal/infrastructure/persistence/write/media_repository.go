@@ -261,6 +261,7 @@ func mediaConfigurationModelFromDomain(c *domainmedia.Configuration) *MediaConfi
 		BurnSubtitles:        c.BurnSubtitles,
 		RenderMaster:         c.RenderMaster,
 		OutputPresetID:       c.OutputPresetID,
+		SubtitleStyleID:      c.SubtitleStyleID,
 		Settings:             dbtype.JSONB(settings),
 		UpdatedAt:            c.UpdatedAt,
 	}
@@ -291,6 +292,7 @@ func mediaConfigurationDomainFromModel(c *MediaConfigurationModel) *domainmedia.
 		BurnSubtitles:        c.BurnSubtitles,
 		RenderMaster:         c.RenderMaster,
 		OutputPresetID:       c.OutputPresetID,
+		SubtitleStyleID:      c.SubtitleStyleID,
 		Settings:             settings,
 		UpdatedAt:            c.UpdatedAt,
 	}

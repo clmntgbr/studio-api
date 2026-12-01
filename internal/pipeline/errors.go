@@ -1,6 +1,9 @@
 package pipeline
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 type ErrorClass int
 
@@ -31,7 +34,8 @@ func Classify(err error) *ClassifiedError {
 	if err == nil {
 		return nil
 	}
-	if ce, ok := err.(*ClassifiedError); ok {
+	var ce *ClassifiedError
+	if errors.As(err, &ce) {
 		return ce
 	}
 	return &ClassifiedError{

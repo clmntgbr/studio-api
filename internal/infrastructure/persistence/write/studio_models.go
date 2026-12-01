@@ -64,6 +64,7 @@ type MediaConfigurationModel struct {
 	BurnSubtitles        bool         `gorm:"column:burn_subtitles"`
 	RenderMaster         bool         `gorm:"column:render_master"`
 	OutputPresetID       *uuid.UUID   `gorm:"column:output_preset_id"`
+	SubtitleStyleID      *uuid.UUID   `gorm:"column:subtitle_style_id"`
 	Settings             dbtype.JSONB `gorm:"column:settings"`
 	UpdatedAt            time.Time    `gorm:"column:updated_at"`
 }

@@ -366,6 +366,7 @@ type Configuration struct {
 	BurnSubtitles        bool
 	RenderMaster         bool       // include full master when Render is clicked
 	OutputPresetID       *uuid.UUID // last selected render format
+	SubtitleStyleID      *uuid.UUID // karaoke look for burn-in + Watch overlay
 	Settings             json.RawMessage
 	UpdatedAt            time.Time
 }
@@ -390,6 +391,7 @@ func DefaultConfiguration(mediaFileID uuid.UUID) *Configuration {
 		BurnSubtitles:        false,
 		RenderMaster:         true,
 		OutputPresetID:       nil,
+		SubtitleStyleID:      nil,
 		Settings:             json.RawMessage(`{}`),
 		UpdatedAt:            time.Now().UTC(),
 	}

@@ -23,6 +23,7 @@ func TestRenderHandler_Create_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -40,6 +41,7 @@ func TestRenderHandler_Create_Unauthorized(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -52,6 +54,7 @@ func TestRenderHandler_Create_InvalidMediaID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -64,6 +67,7 @@ func TestRenderHandler_Create_InvalidInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -81,6 +85,7 @@ func TestRenderHandler_Create_WithStyleID_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -102,6 +107,7 @@ func TestRenderHandler_Create_WithClipID_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -120,6 +126,7 @@ func TestRenderHandler_Create_BadRequest_Kind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -135,6 +142,7 @@ func TestRenderHandler_Create_DraftTimeline_OK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -153,6 +161,7 @@ func TestRenderHandler_Create_NotFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -168,6 +177,7 @@ func TestRenderHandler_Create_HandlerError_Internal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -190,6 +200,7 @@ func TestRenderHandler_Create_Batch_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -217,6 +228,7 @@ func TestRenderHandler_Create_Batch_ClipsOnly_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -237,6 +249,7 @@ func TestRenderHandler_Create_Batch_HandlerError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	// Empty clipIds with includeMaster omitted → useBatch false (no batch fields).
 	// Force batch path with includeMaster=false explicitly set above → useBatch true.
 	if resp.StatusCode != http.StatusBadRequest {
@@ -255,6 +268,7 @@ func TestRenderHandler_Create_Batch_NotReady(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusConflict {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -267,6 +281,7 @@ func TestRenderHandler_ListByMedia_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -279,6 +294,7 @@ func TestRenderHandler_ListByMedia_Unauthorized(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -291,6 +307,7 @@ func TestRenderHandler_ListByMedia_InvalidMediaID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -304,6 +321,7 @@ func TestRenderHandler_ListByMedia_HandlerError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -316,6 +334,7 @@ func TestRenderHandler_GetByID_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -328,6 +347,7 @@ func TestRenderHandler_GetByID_Unauthorized(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -340,6 +360,7 @@ func TestRenderHandler_GetByID_InvalidID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -353,6 +374,7 @@ func TestRenderHandler_GetByID_NotFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -366,6 +388,7 @@ func TestRenderHandler_GetByID_HandlerError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -379,6 +402,7 @@ func TestRenderHandler_Cancel_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || cancel.calls != 1 {
 		t.Fatalf("status=%d calls=%d", resp.StatusCode, cancel.calls)
 	}
@@ -391,6 +415,7 @@ func TestRenderHandler_Cancel_Unauthorized(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -403,6 +428,7 @@ func TestRenderHandler_Cancel_InvalidID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -416,6 +442,7 @@ func TestRenderHandler_Cancel_NotFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -429,6 +456,7 @@ func TestRenderHandler_Cancel_HandlerError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -441,6 +469,7 @@ func TestRenderHandler_Download_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -459,6 +488,7 @@ func TestRenderHandler_Download_Unauthorized(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -471,6 +501,7 @@ func TestRenderHandler_Download_InvalidID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -484,6 +515,7 @@ func TestRenderHandler_Download_NotFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -497,6 +529,7 @@ func TestRenderHandler_Download_NotReady(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusConflict {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -510,6 +543,7 @@ func TestRenderHandler_Download_OutputMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusConflict {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -523,6 +557,7 @@ func TestRenderHandler_Download_HandlerError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -536,6 +571,7 @@ func TestRenderHandler_Download_PartSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -577,6 +613,7 @@ func TestRenderHandler_Download_RangeAndDefaultStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}

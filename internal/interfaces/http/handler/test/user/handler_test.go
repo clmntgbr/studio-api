@@ -69,6 +69,7 @@ func TestUserHandler_GetUser_Success(t *testing.T) {
 	if err != nil {
 		t.Fatalf("perform request: %v", err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusOK)
 	}
@@ -102,6 +103,7 @@ func TestUserHandler_GetUser_Unauthorized(t *testing.T) {
 	if err != nil {
 		t.Fatalf("perform request: %v", err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusUnauthorized)
 	}
@@ -129,6 +131,7 @@ func TestUserHandler_GetUser_HandlerError_Internal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("perform request: %v", err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusInternalServerError)
 	}

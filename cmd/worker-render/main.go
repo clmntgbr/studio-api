@@ -21,6 +21,7 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if err := renderworker.Run(ctx, cfg); err != nil {
-		log.Fatalf("worker-render stopped: %v", err)
+		log.Printf("worker-render stopped: %v", err)
+		return
 	}
 }

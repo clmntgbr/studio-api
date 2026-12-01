@@ -199,6 +199,7 @@ type MediaConfigurationResponse struct {
 	BurnSubtitles        bool      `json:"burnSubtitles"`
 	RenderMaster         bool      `json:"renderMaster"`
 	OutputPresetID       *string   `json:"outputPresetId,omitempty"`
+	SubtitleStyleID      *string   `json:"subtitleStyleId,omitempty"`
 	UpdatedAt            time.Time `json:"updatedAt"`
 }
 
@@ -207,6 +208,11 @@ func NewMediaConfigurationResponse(cfg *domainmedia.Configuration) MediaConfigur
 	if cfg.OutputPresetID != nil {
 		v := cfg.OutputPresetID.String()
 		presetID = &v
+	}
+	var styleID *string
+	if cfg.SubtitleStyleID != nil {
+		v := cfg.SubtitleStyleID.String()
+		styleID = &v
 	}
 	return MediaConfigurationResponse{
 		MediaFileID:          cfg.MediaFileID.String(),
@@ -228,6 +234,7 @@ func NewMediaConfigurationResponse(cfg *domainmedia.Configuration) MediaConfigur
 		BurnSubtitles:        cfg.BurnSubtitles,
 		RenderMaster:         cfg.RenderMaster,
 		OutputPresetID:       presetID,
+		SubtitleStyleID:      styleID,
 		UpdatedAt:            cfg.UpdatedAt,
 	}
 }

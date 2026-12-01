@@ -24,6 +24,7 @@ func main() {
 	defer cancel()
 
 	if err := fetch.Run(ctx, cfg); err != nil {
-		log.Fatalf("worker-fetch stopped: %v", err)
+		log.Printf("worker-fetch stopped: %v", err)
+		return
 	}
 }

@@ -2,27 +2,30 @@ package subtitles
 
 // Style drives ASS Look & Line layout (mirrors subtitle_style + settings).
 type Style struct {
-	FontFamily     string
-	FontSize       int
-	BaseColor      string // CSS #RRGGBB or #AARRGGBB
-	HighlightColor string
-	OutlineColor   string
-	OutlineSize    int
-	WordsPerLine   int
-	Position       string // bottom | middle | top
-	Uppercase      bool
-	MaxChars       int
-	PauseBreakMs   int64  // preferred line break on pause (default 350)
-	LastWordPadMs  int64  // pad after last word of a line (default 120)
-	Animation      string // none | pop
-	MarginV        int
-	Shadow         int
-	PlayResX       int // ASS PlayResX (0 → default)
-	PlayResY       int // ASS PlayResY (0 → default)
+	FontFamily      string
+	FontSize        int
+	BaseColor       string // CSS #RRGGBB or #AARRGGBB
+	HighlightColor  string
+	OutlineColor    string
+	OutlineSize     int
+	WordsPerLine    int
+	Position        string // bottom | middle | top
+	Uppercase       bool
+	MaxChars        int
+	PauseBreakMs    int64  // preferred line break on pause (default 350)
+	LastWordPadMs   int64  // pad after last word of a line (default 120)
+	Animation       string // none | pop
+	MarginV         int
+	Shadow          int
+	VerticalPercent *float64 // 0=top … 100=bottom; nil → use Position + MarginV
+	PlayResX        int      // ASS PlayResX (0 → default)
+	PlayResY        int      // ASS PlayResY (0 → default)
 }
 
 // DefaultStyle returns a karaoke-friendly white/yellow bottom style.
 // Font family must exist under FONTS_DIR (DejaVu on Alpine worker images).
+// VerticalPercent stays nil so Position + MarginV remain the fallback;
+// free Y comes only from subtitle_style.settings.verticalPercent.
 func DefaultStyle() Style {
 	return Style{
 		FontFamily:     "DejaVu Sans",

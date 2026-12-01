@@ -45,6 +45,9 @@ func GenerateASS(words []TimedWord, style Style) string {
 				end = start + 40
 			}
 			text := renderLineText(line.words, i, style)
+			if pos := positionOverride(style); pos != "" {
+				text = pos + text
+			}
 			fmt.Fprintf(&b, "Dialogue: 0,%s,%s,Default,,0,0,0,,%s\n",
 				formatASSTime(start), formatASSTime(end), text)
 		}
@@ -152,6 +155,29 @@ func endsWithPunct(s string) bool {
 	r := []rune(s)
 	last := r[len(r)-1]
 	return unicode.IsPunct(last)
+}
+
+// positionOverride returns an ASS \pos tag when VerticalPercent is set (free Y).
+func positionOverride(style Style) string {
+	if style.VerticalPercent == nil {
+		return ""
+	}
+	p := *style.VerticalPercent
+	if p < 0 {
+		p = 0
+	}
+	if p > 100 {
+		p = 100
+	}
+	x := style.PlayResX / 2
+	y := int(float64(style.PlayResY) * p / 100.0)
+	if y < 0 {
+		y = 0
+	}
+	if y > style.PlayResY {
+		y = style.PlayResY
+	}
+	return fmt.Sprintf(`{\an5\pos(%d,%d)}`, x, y)
 }
 
 func renderLineText(words []TimedWord, active int, style Style) string {

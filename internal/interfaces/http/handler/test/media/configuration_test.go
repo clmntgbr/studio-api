@@ -19,6 +19,7 @@ func TestMediaHandler_GetConfiguration_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -40,6 +41,7 @@ func TestMediaHandler_GetConfiguration_Unauthorized(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -53,6 +55,7 @@ func TestMediaHandler_GetConfiguration_InvalidMediaID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -67,6 +70,7 @@ func TestMediaHandler_GetConfiguration_NotFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -81,6 +85,7 @@ func TestMediaHandler_GetConfiguration_HandlerError_Internal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -100,6 +105,7 @@ func TestMediaHandler_UpdateConfiguration_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -126,6 +132,7 @@ func TestMediaHandler_UpdateConfiguration_OutputPresetAndRenderPrefs(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -158,11 +165,74 @@ func TestMediaHandler_UpdateConfiguration_ClearOutputPreset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
 	if !updateCfg.cmd.ClearOutputPresetID || updateCfg.cmd.OutputPresetID != nil {
 		t.Fatalf("cmd=%+v", updateCfg.cmd)
+	}
+}
+
+func TestMediaHandler_UpdateConfiguration_SubtitleStyleID(t *testing.T) {
+	updateCfg := &mockUpdateConfig{out: sampleConfig()}
+	h := newHandlerWithConfig(nil, nil, nil, nil, nil, nil, nil, updateCfg, nil, nil, nil)
+	app := mount(h, true)
+
+	styleID := testutil.TestOverrideID.String()
+	req, _ := testutil.JSONRequest(http.MethodPatch, "/api/media/"+testutil.TestMediaID.String()+"/configuration", map[string]any{
+		"subtitleStyleId": styleID,
+	})
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status=%d", resp.StatusCode)
+	}
+	if updateCfg.cmd.SubtitleStyleID == nil || updateCfg.cmd.SubtitleStyleID.String() != styleID {
+		t.Fatalf("style=%v", updateCfg.cmd.SubtitleStyleID)
+	}
+	if updateCfg.cmd.ClearSubtitleStyleID {
+		t.Fatal("expected ClearSubtitleStyleID=false")
+	}
+}
+
+func TestMediaHandler_UpdateConfiguration_ClearSubtitleStyleID(t *testing.T) {
+	updateCfg := &mockUpdateConfig{out: sampleConfig()}
+	h := newHandlerWithConfig(nil, nil, nil, nil, nil, nil, nil, updateCfg, nil, nil, nil)
+	app := mount(h, true)
+
+	req, _ := testutil.JSONRequest(http.MethodPatch, "/api/media/"+testutil.TestMediaID.String()+"/configuration", map[string]any{
+		"subtitleStyleId": "",
+	})
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status=%d", resp.StatusCode)
+	}
+	if !updateCfg.cmd.ClearSubtitleStyleID || updateCfg.cmd.SubtitleStyleID != nil {
+		t.Fatalf("cmd=%+v", updateCfg.cmd)
+	}
+}
+
+func TestMediaHandler_UpdateConfiguration_InvalidSubtitleStyleID(t *testing.T) {
+	h := newHandlerWithConfig(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	app := mount(h, true)
+	req, _ := testutil.JSONRequest(http.MethodPatch, "/api/media/"+testutil.TestMediaID.String()+"/configuration", map[string]any{
+		"subtitleStyleId": "not-a-uuid",
+	})
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status=%d", resp.StatusCode)
 	}
 }
 
@@ -176,6 +246,7 @@ func TestMediaHandler_UpdateConfiguration_InvalidOutputPresetID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -192,6 +263,7 @@ func TestMediaHandler_UpdateConfiguration_MasterSplitValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -207,6 +279,7 @@ func TestMediaHandler_UpdateConfiguration_Unauthorized(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -220,6 +293,7 @@ func TestMediaHandler_UpdateConfiguration_InvalidMediaID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -235,6 +309,7 @@ func TestMediaHandler_UpdateConfiguration_InvalidInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -251,6 +326,7 @@ func TestMediaHandler_UpdateConfiguration_NotFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -267,6 +343,7 @@ func TestMediaHandler_UpdateConfiguration_BusinessValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -283,6 +360,7 @@ func TestMediaHandler_UpdateConfiguration_HandlerError_Internal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -299,6 +377,7 @@ func TestMediaHandler_Reanalyze_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -318,6 +397,7 @@ func TestMediaHandler_Reanalyze_Text_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -337,6 +417,7 @@ func TestMediaHandler_Reanalyze_Scenes_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -356,6 +437,7 @@ func TestMediaHandler_Reanalyze_Reframe_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -373,6 +455,7 @@ func TestMediaHandler_Reanalyze_EmptyBody_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -386,6 +469,7 @@ func TestMediaHandler_Reanalyze_Unauthorized(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -399,6 +483,7 @@ func TestMediaHandler_Reanalyze_InvalidMediaID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -414,6 +499,7 @@ func TestMediaHandler_Reanalyze_InvalidInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -428,6 +514,7 @@ func TestMediaHandler_Reanalyze_NotFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -442,6 +529,7 @@ func TestMediaHandler_Reanalyze_NotReady(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -456,6 +544,7 @@ func TestMediaHandler_Reanalyze_HandlerError_Internal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}

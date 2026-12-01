@@ -265,6 +265,8 @@ type updateConfigurationBody struct {
 	RenderMaster         *bool    `json:"renderMaster"`
 	// Empty string clears the preset; non-empty must be a UUID (validated below).
 	OutputPresetID *string `json:"outputPresetId" validate:"omitempty"`
+	// Empty string clears; non-empty must be a UUID.
+	SubtitleStyleID *string `json:"subtitleStyleId" validate:"omitempty"`
 }
 
 type reanalyzeBody struct {
@@ -329,6 +331,19 @@ func (h *MediaHandler) UpdateConfiguration(c fiber.Ctx) error {
 			presetID = &parsed
 		}
 	}
+	var styleID *uuid.UUID
+	clearStyle := false
+	if body.SubtitleStyleID != nil {
+		if *body.SubtitleStyleID == "" {
+			clearStyle = true
+		} else {
+			parsed, err := uuid.Parse(*body.SubtitleStyleID)
+			if err != nil {
+				return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid subtitleStyleId"})
+			}
+			styleID = &parsed
+		}
+	}
 	cfg, err := h.updateConfigHandler.Handle(c.Context(), cmdmedia.UpdateConfigurationCommand{
 		MediaID:              id,
 		SilenceEnabled:       body.SilenceEnabled,
@@ -347,6 +362,8 @@ func (h *MediaHandler) UpdateConfiguration(c fiber.Ctx) error {
 		RenderMaster:         body.RenderMaster,
 		OutputPresetID:       presetID,
 		ClearOutputPresetID:  clearPreset,
+		SubtitleStyleID:      styleID,
+		ClearSubtitleStyleID: clearStyle,
 	})
 	if err != nil {
 		if strings.Contains(err.Error(), "not found") {

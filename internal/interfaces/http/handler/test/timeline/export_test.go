@@ -18,6 +18,7 @@ func TestTimelineHandler_GetExportFCPXML_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -39,6 +40,7 @@ func TestTimelineHandler_GetExportEDL_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || exp.last.Format != "edl" {
 		t.Fatalf("status=%d format=%s", resp.StatusCode, exp.last.Format)
 	}
@@ -53,6 +55,7 @@ func TestTimelineHandler_GetExportOTIO_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || exp.last.Format != "otio" {
 		t.Fatalf("status=%d format=%s", resp.StatusCode, exp.last.Format)
 	}
@@ -67,6 +70,7 @@ func TestTimelineHandler_GetExportPremiere_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || exp.last.Format != "premiere" {
 		t.Fatalf("status=%d format=%s", resp.StatusCode, exp.last.Format)
 	}
@@ -80,6 +84,7 @@ func TestTimelineHandler_GetExportFCPXML_Unauthorized(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -93,6 +98,7 @@ func TestTimelineHandler_GetExportFCPXML_InvalidMediaID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -107,6 +113,7 @@ func TestTimelineHandler_GetExportFCPXML_NotFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -121,6 +128,7 @@ func TestTimelineHandler_GetExportFCPXML_HandlerError_Internal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -135,6 +143,7 @@ func TestTimelineHandler_GetExportFCPXML_HandlerError_BadRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}

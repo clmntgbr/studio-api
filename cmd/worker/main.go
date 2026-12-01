@@ -39,6 +39,7 @@ func main() {
 	}()
 
 	if err := container.Consumer.Start(ctx); err != nil {
-		log.Fatalf("worker stopped with error: %v", err)
+		log.Printf("worker stopped with error: %v", err)
+		return
 	}
 }

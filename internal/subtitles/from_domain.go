@@ -7,12 +7,13 @@ import (
 )
 
 type styleSettings struct {
-	MaxChars      *int    `json:"maxChars"`
-	PauseBreakMs  *int64  `json:"pauseBreakMs"`
-	LastWordPadMs *int64  `json:"lastWordPadMs"`
-	Animation     *string `json:"animation"`
-	MarginV       *int    `json:"marginV"`
-	Shadow        *int    `json:"shadow"`
+	MaxChars        *int     `json:"maxChars"`
+	PauseBreakMs    *int64   `json:"pauseBreakMs"`
+	LastWordPadMs   *int64   `json:"lastWordPadMs"`
+	Animation       *string  `json:"animation"`
+	MarginV         *int     `json:"marginV"`
+	Shadow          *int     `json:"shadow"`
+	VerticalPercent *float64 `json:"verticalPercent"` // 0=top … 100=bottom
 }
 
 // FromDomain maps a persisted subtitle style onto the generator Style.
@@ -68,6 +69,16 @@ func FromDomain(s *domainstyle.Style) Style {
 	}
 	if settings.Shadow != nil && *settings.Shadow >= 0 {
 		out.Shadow = *settings.Shadow
+	}
+	if settings.VerticalPercent != nil {
+		p := *settings.VerticalPercent
+		if p < 0 {
+			p = 0
+		}
+		if p > 100 {
+			p = 100
+		}
+		out.VerticalPercent = &p
 	}
 	return out
 }

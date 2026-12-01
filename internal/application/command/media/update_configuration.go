@@ -30,6 +30,8 @@ type UpdateConfigurationCommand struct {
 	RenderMaster         *bool
 	OutputPresetID       *uuid.UUID
 	ClearOutputPresetID  bool // explicit clear when client sends null preset
+	SubtitleStyleID      *uuid.UUID
+	ClearSubtitleStyleID bool
 }
 
 type UpdateConfigurationHandler struct {
@@ -64,7 +66,9 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 		cmd.BurnSubtitles != nil ||
 		cmd.RenderMaster != nil ||
 		cmd.OutputPresetID != nil ||
-		cmd.ClearOutputPresetID
+		cmd.ClearOutputPresetID ||
+		cmd.SubtitleStyleID != nil ||
+		cmd.ClearSubtitleStyleID
 	if silenceTouch && !m.Editable() {
 		return nil, ErrMediaNotEditable
 	}
@@ -148,6 +152,12 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 	} else if cmd.OutputPresetID != nil {
 		id := *cmd.OutputPresetID
 		cfg.OutputPresetID = &id
+	}
+	if cmd.ClearSubtitleStyleID {
+		cfg.SubtitleStyleID = nil
+	} else if cmd.SubtitleStyleID != nil {
+		id := *cmd.SubtitleStyleID
+		cfg.SubtitleStyleID = &id
 	}
 	cfg.UpdatedAt = time.Now().UTC()
 

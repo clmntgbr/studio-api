@@ -23,6 +23,7 @@ func main() {
 	defer cancel()
 
 	if err := silence.Run(ctx, cfg); err != nil {
-		log.Fatalf("worker-silence stopped: %v", err)
+		log.Printf("worker-silence stopped: %v", err)
+		return
 	}
 }

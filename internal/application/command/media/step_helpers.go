@@ -106,7 +106,7 @@ func markStepRunning(ctx context.Context, repo domainmedia.WriteRepository, medi
 
 func normalizeStepProgress(pct float64) float64 {
 	if pct > 1 {
-		pct = pct / 100
+		pct /= 100
 	}
 	if pct < 0 {
 		return 0

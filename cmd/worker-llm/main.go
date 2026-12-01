@@ -23,6 +23,7 @@ func main() {
 	defer cancel()
 
 	if err := llm.Run(ctx, cfg); err != nil {
-		log.Fatalf("worker-llm stopped: %v", err)
+		log.Printf("worker-llm stopped: %v", err)
+		return
 	}
 }

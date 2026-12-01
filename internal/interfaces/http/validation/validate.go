@@ -76,8 +76,8 @@ func FiberErrorHandler(c fiber.Ctx, err error) error {
 
 func formatErrors(err error) map[string]string {
 	out := make(map[string]string)
-	validationErrors, ok := err.(validator.ValidationErrors)
-	if !ok {
+	var validationErrors validator.ValidationErrors
+	if !errors.As(err, &validationErrors) {
 		out["_error"] = err.Error()
 		return out
 	}

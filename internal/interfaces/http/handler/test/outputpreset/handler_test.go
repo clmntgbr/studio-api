@@ -49,6 +49,7 @@ func TestOutputPresetHandler_List_Success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || list.calls != 1 {
 		t.Fatalf("status=%d calls=%d", resp.StatusCode, list.calls)
 	}
@@ -61,6 +62,7 @@ func TestOutputPresetHandler_List_Unauthorized(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
@@ -74,6 +76,7 @@ func TestOutputPresetHandler_List_HandlerError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}

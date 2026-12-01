@@ -15,6 +15,7 @@ func main() {
 	defer cancel()
 
 	if err := workerstub.Run(ctx, "denoise"); err != nil {
-		log.Fatalf("worker-denoise stopped: %v", err)
+		log.Printf("worker-denoise stopped: %v", err)
+		return
 	}
 }

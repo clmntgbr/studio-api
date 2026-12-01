@@ -92,6 +92,20 @@ func TestGenerateASS_PlayResFromStyle(t *testing.T) {
 	}
 }
 
+func TestGenerateASS_VerticalPercentPos(t *testing.T) {
+	style := DefaultStyle()
+	style.PlayResX = 1920
+	style.PlayResY = 1080
+	style.Animation = "none"
+	vp := 25.0
+	style.VerticalPercent = &vp
+	words := []TimedWord{{Text: "hi", OutputStartMs: 0, OutputEndMs: 300}}
+	doc := GenerateASS(words, style)
+	if !strings.Contains(doc, `{\an5\pos(960,270)}`) {
+		t.Fatalf("expected free vertical pos, got:\n%s", doc)
+	}
+}
+
 func TestGenerateASS_KaraokeHighlight(t *testing.T) {
 	style := DefaultStyle()
 	style.Animation = "none"

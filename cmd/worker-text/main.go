@@ -23,6 +23,7 @@ func main() {
 	defer cancel()
 
 	if err := textdetect.Run(ctx, cfg); err != nil {
-		log.Fatalf("worker-text stopped: %v", err)
+		log.Printf("worker-text stopped: %v", err)
+		return
 	}
 }

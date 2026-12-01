@@ -118,6 +118,7 @@ func executeWebhook(t *testing.T, h *handler.UserWebhookHandler, event dto.Clerk
 	if err != nil {
 		t.Fatalf("perform request: %v", err)
 	}
+	defer resp.Body.Close()
 	return resp
 }
 

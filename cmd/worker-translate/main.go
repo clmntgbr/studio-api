@@ -15,6 +15,7 @@ func main() {
 	defer cancel()
 
 	if err := workerstub.Run(ctx, "translate"); err != nil {
-		log.Fatalf("worker-translate stopped: %v", err)
+		log.Printf("worker-translate stopped: %v", err)
+		return
 	}
 }

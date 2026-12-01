@@ -24,6 +24,7 @@ func main() {
 	defer cancel()
 
 	if err := media.Run(ctx, cfg); err != nil {
-		log.Fatalf("worker-media stopped: %v", err)
+		log.Printf("worker-media stopped: %v", err)
+		return
 	}
 }

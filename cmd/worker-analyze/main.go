@@ -15,6 +15,7 @@ func main() {
 	defer cancel()
 
 	if err := workerstub.Run(ctx, "analyze"); err != nil {
-		log.Fatalf("worker-analyze stopped: %v", err)
+		log.Printf("worker-analyze stopped: %v", err)
+		return
 	}
 }
