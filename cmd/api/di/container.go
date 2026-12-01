@@ -150,6 +150,7 @@ func NewContainer(db *gorm.DB, env *config.Config) *Container {
 		getSubtitles,
 		env.S3BucketRenders,
 	)
+	createRenderBatch := rendercmd.NewCreateBatchHandler(createRender)
 	cancelRender := rendercmd.NewCancelHandler(renderWriteRepo, mediaWriteRepo)
 	getRender := queryrender.NewGetHandler(renderReadRepo)
 	listRenders := queryrender.NewListHandler(renderReadRepo)
@@ -220,6 +221,7 @@ func NewContainer(db *gorm.DB, env *config.Config) *Container {
 		OutputPresetHandler: httphandler.NewOutputPresetHandler(listOutputPresets),
 		RenderHandler: httphandler.NewRenderHandler(
 			createRender,
+			createRenderBatch,
 			cancelRender,
 			getRender,
 			listRenders,

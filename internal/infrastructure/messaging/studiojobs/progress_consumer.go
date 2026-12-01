@@ -122,16 +122,23 @@ func (c *ProgressConsumer) handle(ctx context.Context, d amqp.Delivery) error {
 
 func (c *ProgressConsumer) handleRenderProgress(ctx context.Context, renderID uuid.UUID, pp envelope.ProgressPayload) error {
 	payload := map[string]any{
-		"renderId": renderID.String(),
-		"percent":  pp.Pct,
-		"stage":    pp.Stage,
-		"message":  pp.Message,
+		"renderId":      renderID.String(),
+		"encodePercent": pp.Pct,
+		"percent":       pp.Pct, // overwritten with batch mean when possible
+		"stage":         pp.Stage,
+		"message":       pp.Message,
 	}
 	var mediaID uuid.UUID
+	var batchID uuid.UUID
+	batchPct := pp.Pct
 	if c.renderRepo != nil {
 		if r, err := c.renderRepo.GetByID(ctx, renderID); err == nil && r != nil {
 			mediaID = r.MediaFileID
+			batchID = r.BatchID
 			payload["mediaFileId"] = r.MediaFileID.String()
+			if batchID != uuid.Nil {
+				payload["batchId"] = batchID.String()
+			}
 			if r.Status != domainrender.StatusCompleted &&
 				r.Status != domainrender.StatusFailed &&
 				r.Status != domainrender.StatusCancelled {
@@ -147,17 +154,35 @@ func (c *ProgressConsumer) handleRenderProgress(ctx context.Context, renderID uu
 				}
 				_ = c.renderRepo.Update(ctx, r)
 			}
+			// Global batch % = mean across all encodes (completed count as 100).
+			if batchID != uuid.Nil {
+				if outputs, err := c.renderRepo.ListOutputsByBatch(ctx, batchID); err == nil && len(outputs) > 0 {
+					status, progress := domainrender.AggregateStatus(outputs)
+					batchPct = progress
+					if batch, err := c.renderRepo.GetBatchByID(ctx, batchID); err == nil && batch != nil {
+						// Never decrease displayed batch progress across ticks.
+						if progress > batch.Progress {
+							batch.Progress = progress
+						} else {
+							batchPct = batch.Progress
+						}
+						batch.Status = status
+						_ = c.renderRepo.UpdateBatch(ctx, batch)
+					}
+				}
+			}
 		}
 	}
+	payload["percent"] = batchPct
 	if mediaID == uuid.Nil {
 		return nil
 	}
 	if c.steps != nil {
-		_ = mediacmd.MarkStepRunning(ctx, c.steps, mediaID, domainmedia.StepRender, time.Now().UTC())
+		_ = mediacmd.MarkStepRunningProgress(ctx, c.steps, mediaID, domainmedia.StepRender, time.Now().UTC(), batchPct)
 		_ = c.publisher.ToMedia(ctx, realtime.EntityMedia, realtime.ActionProgress, mediaID.String(), map[string]any{
 			"mediaId": mediaID.String(),
 			"step":    string(domainmedia.StepRender),
-			"percent": pp.Pct,
+			"percent": batchPct,
 			"stage":   pp.Stage,
 			"message": pp.Message,
 		})

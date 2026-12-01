@@ -67,10 +67,12 @@ func (h *ApplyResultHandler) Fail(ctx context.Context, cmd FailCommand) error {
 	if err := h.renders.Update(ctx, r); err != nil {
 		return err
 	}
+	_ = h.syncBatch(ctx, r.BatchID, now)
 	_ = finishRenderStepIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, r.MediaFileID, now, msg)
 	_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, r.MediaFileID)
 	h.publish(ctx, realtime.ActionRenderFailed, r, map[string]any{
 		"renderId": r.ID.String(),
+		"batchId":  r.BatchID.String(),
 		"message":  msg,
 	})
 	return nil
@@ -108,12 +110,56 @@ func (h *ApplyResultHandler) Handle(ctx context.Context, cmd ApplyResultCommand)
 	if err := h.renders.Update(ctx, r); err != nil {
 		return errors.New("failed to apply render result")
 	}
+	_ = h.syncBatch(ctx, r.BatchID, now)
 	_ = finishRenderStepIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, r.MediaFileID, now, "")
 	_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, r.MediaFileID)
 	h.publish(ctx, realtime.ActionRenderCompleted, r, map[string]any{
 		"renderId": r.ID.String(),
+		"batchId":  r.BatchID.String(),
 	})
 	return nil
+}
+
+func (h *ApplyResultHandler) syncBatch(ctx context.Context, batchID uuid.UUID, at time.Time) error {
+	return syncBatchStatus(ctx, h.renders, batchID, at)
+}
+
+// syncBatchStatus recomputes batch status/progress from member encodes.
+func syncBatchStatus(ctx context.Context, renders domainrender.WriteRepository, batchID uuid.UUID, at time.Time) error {
+	if renders == nil || batchID == uuid.Nil {
+		return nil
+	}
+	batch, err := renders.GetBatchByID(ctx, batchID)
+	if err != nil || batch == nil {
+		return err
+	}
+	outputs, err := renders.ListOutputsByBatch(ctx, batchID)
+	if err != nil {
+		return err
+	}
+	status, progress := domainrender.AggregateStatus(outputs)
+	batch.Status = status
+	batch.Progress = progress
+	if status == domainrender.StatusCompleted || status == domainrender.StatusFailed {
+		batch.CompletedAt = &at
+		var failMsgs []string
+		for _, o := range outputs {
+			switch o.Status {
+			case domainrender.StatusFailed, domainrender.StatusCancelled:
+				if o.ErrorMessage != nil && *o.ErrorMessage != "" {
+					failMsgs = append(failMsgs, *o.ErrorMessage)
+				}
+			}
+		}
+		if len(failMsgs) > 0 && status == domainrender.StatusFailed {
+			msg := failMsgs[0]
+			batch.ErrorMessage = &msg
+		} else if len(failMsgs) > 0 && status == domainrender.StatusCompleted {
+			msg := "partial: some encodes failed"
+			batch.ErrorMessage = &msg
+		}
+	}
+	return renders.UpdateBatch(ctx, batch)
 }
 
 // finishRenderStepIfIdle closes the media "render" step once no encodes remain in flight.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	mediacmd "go-api/internal/application/command/media"
 	domainmedia "go-api/internal/domain/media"
@@ -94,6 +95,7 @@ func (h *KickoffDeferredHandler) Handle(ctx context.Context, mediaID uuid.UUID) 
 			if upErr := h.rendersWrite.Update(ctx, r); upErr != nil {
 				return upErr
 			}
+			_ = syncBatchStatus(ctx, h.rendersWrite, r.BatchID, time.Now().UTC())
 			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.rendersWrite.HasInFlightByMedia, r.MediaFileID)
 			continue
 		}
@@ -109,9 +111,11 @@ func (h *KickoffDeferredHandler) Handle(ctx context.Context, mediaID uuid.UUID) 
 			r.Status = domainrender.StatusFailed
 			r.ErrorMessage = &msg
 			_ = h.rendersWrite.Update(ctx, r)
+			_ = syncBatchStatus(ctx, h.rendersWrite, r.BatchID, time.Now().UTC())
 			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.rendersWrite.HasInFlightByMedia, r.MediaFileID)
 			continue
 		}
+		_ = syncBatchStatus(ctx, h.rendersWrite, r.BatchID, time.Now().UTC())
 	}
 	return nil
 }

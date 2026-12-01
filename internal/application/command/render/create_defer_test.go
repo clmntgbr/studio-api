@@ -15,11 +15,26 @@ import (
 )
 
 type fakeRenderRepo struct {
-	saved *domainrender.Render
+	saved  *domainrender.Render
+	batch  *domainrender.Batch
 }
 
 func (f *fakeRenderRepo) WithTransaction(context.Context, func(context.Context) error) error {
 	panic("unused")
+}
+func (f *fakeRenderRepo) SaveBatch(_ context.Context, b *domainrender.Batch) error {
+	f.batch = b
+	return nil
+}
+func (f *fakeRenderRepo) UpdateBatch(context.Context, *domainrender.Batch) error { return nil }
+func (f *fakeRenderRepo) GetBatchByID(context.Context, uuid.UUID) (*domainrender.Batch, error) {
+	return f.batch, nil
+}
+func (f *fakeRenderRepo) ListOutputsByBatch(context.Context, uuid.UUID) ([]domainrender.Render, error) {
+	if f.saved == nil {
+		return nil, nil
+	}
+	return []domainrender.Render{*f.saved}, nil
 }
 func (f *fakeRenderRepo) Save(_ context.Context, r *domainrender.Render) error {
 	f.saved = r
@@ -33,6 +48,9 @@ func (f *fakeRenderRepo) FindByFingerprint(context.Context, uuid.UUID, string) (
 	return nil, nil
 }
 func (f *fakeRenderRepo) HasInFlightByMedia(context.Context, uuid.UUID) (bool, error) {
+	return false, nil
+}
+func (f *fakeRenderRepo) HasInFlightByBatch(context.Context, uuid.UUID) (bool, error) {
 	return false, nil
 }
 

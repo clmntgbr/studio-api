@@ -272,8 +272,22 @@ type OutputPresetModel struct {
 
 func (OutputPresetModel) TableName() string { return "output_preset" }
 
+type RenderBatchModel struct {
+	ID           uuid.UUID  `gorm:"column:id;primaryKey"`
+	MediaFileID  uuid.UUID  `gorm:"column:media_file_id"`
+	Status       string     `gorm:"column:status"`
+	Progress     float64    `gorm:"column:progress"`
+	ErrorMessage *string    `gorm:"column:error_message"`
+	CreatedAt    time.Time  `gorm:"column:created_at"`
+	StartedAt    *time.Time `gorm:"column:started_at"`
+	CompletedAt  *time.Time `gorm:"column:completed_at"`
+}
+
+func (RenderBatchModel) TableName() string { return "render_batch" }
+
 type RenderModel struct {
 	ID              uuid.UUID    `gorm:"column:id;primaryKey"`
+	BatchID         uuid.UUID    `gorm:"column:batch_id"`
 	MediaFileID     uuid.UUID    `gorm:"column:media_file_id"`
 	TimelineID      uuid.UUID    `gorm:"column:timeline_id"`
 	Kind            string       `gorm:"column:kind"`

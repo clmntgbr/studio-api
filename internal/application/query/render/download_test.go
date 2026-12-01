@@ -15,7 +15,7 @@ func TestCollectDownloadKeys(t *testing.T) {
 		StorageKey:  &key,
 		OutputParts: []string{"projects/x/renders/y/part-01.mp4", "projects/x/renders/y/part-02.mp4"},
 	}
-	got := collectDownloadKeys(r)
+	got := domainrender.CollectOutputKeys(r)
 	if len(got) != 3 {
 		t.Fatalf("len=%d want 3: %v", len(got), got)
 	}
@@ -24,7 +24,7 @@ func TestCollectDownloadKeys(t *testing.T) {
 func TestCollectDownloadKeys_MasterOnly(t *testing.T) {
 	key := "out.mp4"
 	r := &domainrender.Render{StorageKey: &key}
-	got := collectDownloadKeys(r)
+	got := domainrender.CollectOutputKeys(r)
 	if len(got) != 1 || got[0] != key {
 		t.Fatalf("got=%v", got)
 	}

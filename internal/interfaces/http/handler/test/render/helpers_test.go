@@ -19,6 +19,7 @@ import (
 )
 
 var testRenderID = uuid.MustParse("01960000-0000-7000-8000-0000000000b1")
+var testBatchID = uuid.MustParse("01960000-0000-7000-8000-0000000000c1")
 var testPresetID = uuid.MustParse("01960000-0000-7000-8000-0000000000a1")
 
 type mockCreate struct {
@@ -35,6 +36,22 @@ func (m *mockCreate) Handle(_ context.Context, cmd cmdrender.CreateCommand) (*do
 		return m.out, m.err
 	}
 	return sampleRender(), nil
+}
+
+type mockCreateBatch struct {
+	calls int
+	last  cmdrender.CreateBatchCommand
+	out   *domainrender.Batch
+	err   error
+}
+
+func (m *mockCreateBatch) Handle(_ context.Context, cmd cmdrender.CreateBatchCommand) (*domainrender.Batch, error) {
+	m.calls++
+	m.last = cmd
+	if m.out != nil || m.err != nil {
+		return m.out, m.err
+	}
+	return sampleBatch(), nil
 }
 
 type mockCancel struct {
@@ -65,15 +82,15 @@ func (m *mockGet) Handle(_ context.Context, _ queryrender.GetQuery) (*domainrend
 }
 
 type mockList struct {
-	items []domainrender.Render
+	items []domainrender.Batch
 	err   error
 }
 
-func (m *mockList) Handle(_ context.Context, _ queryrender.ListQuery) ([]domainrender.Render, error) {
+func (m *mockList) Handle(_ context.Context, _ queryrender.ListQuery) ([]domainrender.Batch, error) {
 	if m.items != nil || m.err != nil {
 		return m.items, m.err
 	}
-	return []domainrender.Render{*sampleRender()}, nil
+	return []domainrender.Batch{*sampleBatch()}, nil
 }
 
 type mockDownload struct {
@@ -97,13 +114,14 @@ func (m *mockDownload) Handle(_ context.Context, q queryrender.DownloadQuery) (*
 			ContentLength: 8,
 			StatusCode:    200,
 		},
-		Filename: "render-" + testRenderID.String() + ".mp4",
+		Filename: "render-" + testBatchID.String() + ".mp4",
 	}, nil
 }
 
 func sampleRender() *domainrender.Render {
 	return &domainrender.Render{
 		ID:             testRenderID,
+		BatchID:        testBatchID,
 		MediaFileID:    testutil.TestMediaID,
 		TimelineID:     testutil.TestTimelineID,
 		Kind:           domainrender.KindMaster,
@@ -113,6 +131,17 @@ func sampleRender() *domainrender.Render {
 		Fingerprint:    "fp",
 		Status:         domainrender.StatusQueued,
 		CreatedAt:      time.Date(2026, 1, 6, 0, 0, 0, 0, time.UTC),
+	}
+}
+
+func sampleBatch() *domainrender.Batch {
+	r := sampleRender()
+	return &domainrender.Batch{
+		ID:          testBatchID,
+		MediaFileID: testutil.TestMediaID,
+		Status:      domainrender.StatusQueued,
+		CreatedAt:   time.Date(2026, 1, 6, 0, 0, 0, 0, time.UTC),
+		Outputs:     []domainrender.Render{*r},
 	}
 }
 
@@ -132,7 +161,8 @@ func mount(create *mockCreate, cancel *mockCancel, get *mockGet, list *mockList,
 	if download == nil {
 		download = &mockDownload{}
 	}
-	h := handler.NewRenderHandler(create, cancel, get, list, download)
+	batch := &mockCreateBatch{}
+	h := handler.NewRenderHandler(create, batch, cancel, get, list, download)
 	app := testutil.NewTestApp()
 	auth := testutil.WithUserWithoutProject(testutil.TestUserID)
 	if withUser {

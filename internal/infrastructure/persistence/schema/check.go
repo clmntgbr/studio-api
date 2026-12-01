@@ -33,6 +33,7 @@ func Models() []any {
 		&write.SubtitleStyleModel{},
 		&write.OverlayModel{},
 		&write.OutputPresetModel{},
+		&write.RenderBatchModel{},
 		&write.RenderModel{},
 	}
 }

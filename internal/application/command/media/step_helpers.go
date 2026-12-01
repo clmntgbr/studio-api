@@ -53,7 +53,16 @@ func completeStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID
 }
 
 // MarkStepRunning sets a step to running (first progress tick). Idempotent for completed steps.
+// Optional progress (0–100 or 0–1) is stored normalized to 0–1 when higher than current.
 func MarkStepRunning(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
+	return markStepRunning(ctx, repo, mediaID, kind, at, nil)
+}
+
+func MarkStepRunningProgress(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time, pct float64) error {
+	return markStepRunning(ctx, repo, mediaID, kind, at, &pct)
+}
+
+func markStepRunning(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time, pct *float64) error {
 	step, err := repo.GetStep(ctx, mediaID, kind)
 	if err != nil {
 		return err
@@ -63,19 +72,49 @@ func MarkStepRunning(ctx context.Context, repo domainmedia.WriteRepository, medi
 		step.Status = domainmedia.StepStatusRunning
 		step.QueuedAt = &at
 		step.StartedAt = &at
+		if pct != nil {
+			step.Progress = normalizeStepProgress(*pct)
+		}
 		return repo.SaveStep(ctx, step)
 	}
 	if step.Status == domainmedia.StepStatusCompleted ||
 		step.Status == domainmedia.StepStatusFailed ||
-		step.Status == domainmedia.StepStatusCancelled ||
-		step.Status == domainmedia.StepStatusRunning {
+		step.Status == domainmedia.StepStatusCancelled {
 		return nil
 	}
-	step.Status = domainmedia.StepStatusRunning
+	changed := false
+	if step.Status != domainmedia.StepStatusRunning {
+		step.Status = domainmedia.StepStatusRunning
+		changed = true
+	}
 	if step.StartedAt == nil {
 		step.StartedAt = &at
+		changed = true
+	}
+	if pct != nil {
+		p := normalizeStepProgress(*pct)
+		if p > step.Progress {
+			step.Progress = p
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
 	}
 	return repo.UpdateStep(ctx, step)
+}
+
+func normalizeStepProgress(pct float64) float64 {
+	if pct > 1 {
+		pct = pct / 100
+	}
+	if pct < 0 {
+		return 0
+	}
+	if pct > 1 {
+		return 1
+	}
+	return pct
 }
 
 // FailStep marks a processing step as failed and records a timing run.
@@ -227,6 +266,38 @@ func RequeueStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID 
 		q := at
 		step.QueuedAt = &q
 		return repo.SaveStep(ctx, step)
+	}
+	step.Status = domainmedia.StepStatusQueued
+	step.Progress = 0
+	step.ErrorMessage = nil
+	step.StartedAt = nil
+	step.CompletedAt = nil
+	q := at
+	step.QueuedAt = &q
+	step.Attempt++
+	if step.Attempt < 1 {
+		step.Attempt = 1
+	}
+	return repo.UpdateStep(ctx, step)
+}
+
+// ActivateStep ensures work is marked active without demoting an in-flight step.
+// queued/running → no-op; pending/completed/failed/… → queued (new attempt).
+func ActivateStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
+	step, err := repo.GetStep(ctx, mediaID, kind)
+	if err != nil {
+		return err
+	}
+	if step == nil {
+		step = domainmedia.NewProcessingStep(mediaID, kind)
+		step.Status = domainmedia.StepStatusQueued
+		step.Attempt = 1
+		q := at
+		step.QueuedAt = &q
+		return repo.SaveStep(ctx, step)
+	}
+	if step.Status == domainmedia.StepStatusQueued || step.Status == domainmedia.StepStatusRunning {
+		return nil
 	}
 	step.Status = domainmedia.StepStatusQueued
 	step.Progress = 0

@@ -12,6 +12,10 @@ type renderCreateHandler interface {
 	Handle(ctx context.Context, cmd cmdrender.CreateCommand) (*domainrender.Render, error)
 }
 
+type renderCreateBatchHandler interface {
+	Handle(ctx context.Context, cmd cmdrender.CreateBatchCommand) (*domainrender.Batch, error)
+}
+
 type renderCancelHandler interface {
 	Handle(ctx context.Context, cmd cmdrender.CancelCommand) (*domainrender.Render, error)
 }
@@ -21,7 +25,7 @@ type renderGetHandler interface {
 }
 
 type renderListHandler interface {
-	Handle(ctx context.Context, q queryrender.ListQuery) ([]domainrender.Render, error)
+	Handle(ctx context.Context, q queryrender.ListQuery) ([]domainrender.Batch, error)
 }
 
 type renderDownloadHandler interface {

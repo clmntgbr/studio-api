@@ -16,8 +16,9 @@ import (
 )
 
 type DownloadQuery struct {
+	// ID is a render_batch id (preferred) or legacy encode id.
 	ID          uuid.UUID
-	Part        int // 0 = auto (single file or zip); 1..N = outputParts[part-1]
+	Part        int // 0 = auto (single file or zip); 1..N = flat index across batch keys
 	RangeHeader string
 }
 
@@ -45,33 +46,25 @@ func NewDownloadHandler(
 }
 
 func (h *DownloadHandler) Handle(ctx context.Context, q DownloadQuery) (*DownloadResult, error) {
-	r, err := h.repo.FindByID(ctx, q.ID)
+	keys, label, err := h.resolveKeys(ctx, q.ID)
 	if err != nil {
 		return nil, err
 	}
-	if r == nil {
-		return nil, errors.New("render not found")
-	}
-	if r.Status != domainrender.StatusCompleted {
-		return nil, errors.New("render is not ready")
-	}
-
-	// Explicit part request: always a single object.
-	if q.Part > 0 {
-		if q.Part > len(r.OutputParts) {
-			return nil, errors.New("render part not found")
-		}
-		key := r.OutputParts[q.Part-1]
-		filename := fmt.Sprintf("render-%s-part-%02d.mp4", r.ID.String(), q.Part)
-		return h.openObject(ctx, key, filename, q.RangeHeader)
-	}
-
-	keys := collectDownloadKeys(r)
 	if len(keys) == 0 {
 		return nil, errors.New("render output missing")
 	}
+
+	// Explicit part request: always a single object (flat index over batch keys).
+	if q.Part > 0 {
+		if q.Part > len(keys) {
+			return nil, errors.New("render part not found")
+		}
+		filename := fmt.Sprintf("%s-part-%02d.mp4", label, q.Part)
+		return h.openObject(ctx, keys[q.Part-1], filename, q.RangeHeader)
+	}
+
 	if len(keys) == 1 {
-		filename := fmt.Sprintf("render-%s.mp4", r.ID.String())
+		filename := fmt.Sprintf("%s.mp4", label)
 		return h.openObject(ctx, keys[0], filename, q.RangeHeader)
 	}
 
@@ -81,23 +74,49 @@ func (h *DownloadHandler) Handle(ctx context.Context, q DownloadQuery) (*Downloa
 	}
 	return &DownloadResult{
 		Stream:   stream,
-		Filename: fmt.Sprintf("render-%s.zip", r.ID.String()),
+		Filename: fmt.Sprintf("%s.zip", label),
 	}, nil
 }
 
-func collectDownloadKeys(r *domainrender.Render) []string {
-	keys := make([]string, 0, 1+len(r.OutputParts))
-	if r.StorageKey != nil {
-		if k := strings.TrimSpace(*r.StorageKey); k != "" {
-			keys = append(keys, k)
-		}
+// resolveKeys loads a batch (or legacy encode) and collects all completed output keys.
+// Master contributes storage_key + output_parts (split); each clip contributes its keys.
+func (h *DownloadHandler) resolveKeys(ctx context.Context, id uuid.UUID) ([]string, string, error) {
+	batch, err := h.repo.GetBatchByID(ctx, id)
+	if err != nil {
+		return nil, "", err
 	}
-	for _, p := range r.OutputParts {
-		if k := strings.TrimSpace(p); k != "" {
-			keys = append(keys, k)
+	if batch != nil {
+		// Download whatever completed in the batch (master file + split parts + clips).
+		keys := make([]string, 0)
+		for i := range batch.Outputs {
+			o := &batch.Outputs[i]
+			if o.Status != domainrender.StatusCompleted {
+				continue
+			}
+			keys = append(keys, domainrender.CollectOutputKeys(o)...)
 		}
+		if len(keys) == 0 {
+			return nil, "", errors.New("render is not ready")
+		}
+		return keys, "render-" + batch.ID.String(), nil
 	}
-	return keys
+
+	// Legacy: treat id as encode id (pre-batch clients / old bookmarks).
+	r, err := h.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil, "", err
+	}
+	if r == nil {
+		return nil, "", errors.New("render not found")
+	}
+	if r.Status != domainrender.StatusCompleted {
+		return nil, "", errors.New("render is not ready")
+	}
+	keys := domainrender.CollectOutputKeys(r)
+	if len(keys) == 0 {
+		return nil, "", errors.New("render output missing")
+	}
+	return keys, "render-" + r.ID.String(), nil
 }
 
 func (h *DownloadHandler) openObject(ctx context.Context, key, filename, rangeHeader string) (*DownloadResult, error) {
@@ -162,7 +181,7 @@ func (h *DownloadHandler) zipObjects(ctx context.Context, keys []string) (*port.
 	return &port.ObjectStream{
 		Body:          pr,
 		ContentType:   "application/zip",
-		ContentLength: -1, // unknown; omit Content-Length at HTTP layer when ≤0
+		ContentLength: -1,
 		StatusCode:    200,
 	}, nil
 }

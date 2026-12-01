@@ -110,7 +110,9 @@ func setupRenderRoutes(api fiber.Router, container *di.Container) {
 	api.Get("/media/:id/renders", container.RenderHandler.ListByMedia)
 	api.Get("/renders/:id", container.RenderHandler.GetByID)
 	api.Post("/renders/:id/cancel", container.RenderHandler.Cancel)
+	// Download accepts batch id (preferred) or legacy encode id.
 	api.Get("/renders/:id/download", container.RenderHandler.Download)
+	api.Get("/render-batches/:id/download", container.RenderHandler.Download)
 }
 
 func setupClipRoutes(api fiber.Router, container *di.Container) {

@@ -26,6 +26,15 @@ func (f *fakeRenderReadRepo) FindByFingerprint(context.Context, uuid.UUID, strin
 func (f *fakeRenderReadRepo) ListByMedia(_ context.Context, _ uuid.UUID) ([]domainrender.Render, error) {
 	return f.byProject, nil
 }
+func (f *fakeRenderReadRepo) GetBatchByID(context.Context, uuid.UUID) (*domainrender.Batch, error) {
+	return nil, nil
+}
+func (f *fakeRenderReadRepo) ListBatchesByMedia(context.Context, uuid.UUID) ([]domainrender.Batch, error) {
+	return nil, nil
+}
+func (f *fakeRenderReadRepo) ListOutputsByBatch(context.Context, uuid.UUID) ([]domainrender.Render, error) {
+	return nil, nil
+}
 
 type fakeRenderWriteKickoff struct {
 	updated []*domainrender.Render
@@ -33,6 +42,18 @@ type fakeRenderWriteKickoff struct {
 
 func (f *fakeRenderWriteKickoff) WithTransaction(context.Context, func(context.Context) error) error {
 	panic("unused")
+}
+func (f *fakeRenderWriteKickoff) SaveBatch(context.Context, *domainrender.Batch) error {
+	panic("unused")
+}
+func (f *fakeRenderWriteKickoff) UpdateBatch(context.Context, *domainrender.Batch) error {
+	return nil
+}
+func (f *fakeRenderWriteKickoff) GetBatchByID(context.Context, uuid.UUID) (*domainrender.Batch, error) {
+	return nil, nil
+}
+func (f *fakeRenderWriteKickoff) ListOutputsByBatch(context.Context, uuid.UUID) ([]domainrender.Render, error) {
+	return nil, nil
 }
 func (f *fakeRenderWriteKickoff) Save(context.Context, *domainrender.Render) error { panic("unused") }
 func (f *fakeRenderWriteKickoff) Update(_ context.Context, r *domainrender.Render) error {
@@ -47,6 +68,9 @@ func (f *fakeRenderWriteKickoff) FindByFingerprint(context.Context, uuid.UUID, s
 	panic("unused")
 }
 func (f *fakeRenderWriteKickoff) HasInFlightByMedia(context.Context, uuid.UUID) (bool, error) {
+	return false, nil
+}
+func (f *fakeRenderWriteKickoff) HasInFlightByBatch(context.Context, uuid.UUID) (bool, error) {
 	return false, nil
 }
 

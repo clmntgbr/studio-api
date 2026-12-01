@@ -48,6 +48,7 @@ func NewOutputPresetListResponse(items []domainpreset.Preset) []OutputPresetResp
 
 type RenderResponse struct {
 	ID              string          `json:"id"`
+	BatchID         string          `json:"batchId"`
 	MediaFileID     string          `json:"mediaFileId"`
 	TimelineID      string          `json:"timelineId"`
 	Kind            string          `json:"kind"`
@@ -69,6 +70,18 @@ type RenderResponse struct {
 	CompletedAt     *time.Time      `json:"completedAt,omitempty"`
 }
 
+type RenderBatchResponse struct {
+	ID           string           `json:"id"`
+	MediaFileID  string           `json:"mediaFileId"`
+	Status       string           `json:"status"`
+	Progress     float64          `json:"progress"`
+	ErrorMessage *string          `json:"errorMessage,omitempty"`
+	CreatedAt    time.Time        `json:"createdAt"`
+	StartedAt    *time.Time       `json:"startedAt,omitempty"`
+	CompletedAt  *time.Time       `json:"completedAt,omitempty"`
+	Outputs      []RenderResponse `json:"outputs"`
+}
+
 func NewRenderResponse(r *domainrender.Render) RenderResponse {
 	plan := r.Plan
 	if len(plan) == 0 {
@@ -86,6 +99,7 @@ func NewRenderResponse(r *domainrender.Render) RenderResponse {
 	}
 	return RenderResponse{
 		ID:              r.ID.String(),
+		BatchID:         r.BatchID.String(),
 		MediaFileID:     r.MediaFileID.String(),
 		TimelineID:      r.TimelineID.String(),
 		Kind:            string(r.Kind),
@@ -106,6 +120,32 @@ func NewRenderResponse(r *domainrender.Render) RenderResponse {
 		StartedAt:       r.StartedAt,
 		CompletedAt:     r.CompletedAt,
 	}
+}
+
+func NewRenderBatchResponse(b *domainrender.Batch) RenderBatchResponse {
+	outputs := make([]RenderResponse, 0, len(b.Outputs))
+	for i := range b.Outputs {
+		outputs = append(outputs, NewRenderResponse(&b.Outputs[i]))
+	}
+	return RenderBatchResponse{
+		ID:           b.ID.String(),
+		MediaFileID:  b.MediaFileID.String(),
+		Status:       string(b.Status),
+		Progress:     b.Progress,
+		ErrorMessage: b.ErrorMessage,
+		CreatedAt:    b.CreatedAt,
+		StartedAt:    b.StartedAt,
+		CompletedAt:  b.CompletedAt,
+		Outputs:      outputs,
+	}
+}
+
+func NewRenderBatchListResponse(items []domainrender.Batch) []RenderBatchResponse {
+	out := make([]RenderBatchResponse, 0, len(items))
+	for i := range items {
+		out = append(out, NewRenderBatchResponse(&items[i]))
+	}
+	return out
 }
 
 func NewRenderListResponse(items []domainrender.Render) []RenderResponse {

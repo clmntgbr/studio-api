@@ -17,36 +17,43 @@ import (
 )
 
 type RenderHandler struct {
-	createHandler   renderCreateHandler
-	cancelHandler   renderCancelHandler
-	getHandler      renderGetHandler
-	listHandler     renderListHandler
-	downloadHandler renderDownloadHandler
+	createHandler      renderCreateHandler
+	createBatchHandler renderCreateBatchHandler
+	cancelHandler      renderCancelHandler
+	getHandler         renderGetHandler
+	listHandler        renderListHandler
+	downloadHandler    renderDownloadHandler
 }
 
 func NewRenderHandler(
 	createHandler renderCreateHandler,
+	createBatchHandler renderCreateBatchHandler,
 	cancelHandler renderCancelHandler,
 	getHandler renderGetHandler,
 	listHandler renderListHandler,
 	downloadHandler renderDownloadHandler,
 ) *RenderHandler {
 	return &RenderHandler{
-		createHandler:   createHandler,
-		cancelHandler:   cancelHandler,
-		getHandler:      getHandler,
-		listHandler:     listHandler,
-		downloadHandler: downloadHandler,
+		createHandler:      createHandler,
+		createBatchHandler: createBatchHandler,
+		cancelHandler:      cancelHandler,
+		getHandler:         getHandler,
+		listHandler:        listHandler,
+		downloadHandler:    downloadHandler,
 	}
 }
 
 type createRenderBody struct {
-	PresetID        string  `json:"presetId" validate:"required,uuid"`
-	Kind            string  `json:"kind" validate:"omitempty,oneof=master clip audio custom"`
-	SubtitleStyleID *string `json:"subtitleStyleId" validate:"omitempty,uuid"`
-	BurnSubtitles   *bool   `json:"burnSubtitles"`
-	ClipID          *string `json:"clipId" validate:"omitempty,uuid"`
-	Force           *bool   `json:"force"`
+	PresetID        string   `json:"presetId" validate:"required,uuid"`
+	Kind            string   `json:"kind" validate:"omitempty,oneof=master clip audio custom"`
+	SubtitleStyleID *string  `json:"subtitleStyleId" validate:"omitempty,uuid"`
+	BurnSubtitles   *bool    `json:"burnSubtitles"`
+	ClipID          *string  `json:"clipId" validate:"omitempty,uuid"`
+	Force           *bool    `json:"force"`
+	// Batch fields: when includeMaster / clipIds present, create a batch.
+	IncludeMaster *bool    `json:"includeMaster"`
+	ClipIDs       []string `json:"clipIds" validate:"omitempty,dive,uuid"`
+	ClipPresetID  *string  `json:"clipPresetId" validate:"omitempty,uuid"`
 }
 
 func (h *RenderHandler) Create(c fiber.Ctx) error {
@@ -67,13 +74,45 @@ func (h *RenderHandler) Create(c fiber.Ctx) error {
 		id := uuid.MustParse(*body.SubtitleStyleID)
 		styleID = &id
 	}
+	burnSubs := body.BurnSubtitles != nil && *body.BurnSubtitles
+	force := body.Force != nil && *body.Force
+
+	useBatch := body.IncludeMaster != nil || len(body.ClipIDs) > 0
+	if useBatch {
+		includeMaster := false
+		if body.IncludeMaster != nil {
+			includeMaster = *body.IncludeMaster
+		}
+		clipIDs := make([]uuid.UUID, 0, len(body.ClipIDs))
+		for _, raw := range body.ClipIDs {
+			clipIDs = append(clipIDs, uuid.MustParse(raw))
+		}
+		var clipPreset *uuid.UUID
+		if body.ClipPresetID != nil && *body.ClipPresetID != "" {
+			id := uuid.MustParse(*body.ClipPresetID)
+			clipPreset = &id
+		}
+		batch, err := h.createBatchHandler.Handle(c.Context(), cmdrender.CreateBatchCommand{
+			MediaID:         mediaID,
+			PresetID:        presetID,
+			ClipPresetID:    clipPreset,
+			SubtitleStyleID: styleID,
+			BurnSubtitles:   burnSubs,
+			Force:           force,
+			IncludeMaster:   includeMaster,
+			ClipIDs:         clipIDs,
+		})
+		if err != nil {
+			return mapRenderCreateError(c, err)
+		}
+		return c.Status(fiber.StatusAccepted).JSON(presenter.NewRenderBatchResponse(batch))
+	}
+
 	var clipID *uuid.UUID
 	if body.ClipID != nil && *body.ClipID != "" {
 		id := uuid.MustParse(*body.ClipID)
 		clipID = &id
 	}
-	burnSubs := body.BurnSubtitles != nil && *body.BurnSubtitles
-	force := body.Force != nil && *body.Force
 	r, err := h.createHandler.Handle(c.Context(), cmdrender.CreateCommand{
 		MediaID:         mediaID,
 		PresetID:        presetID,
@@ -84,21 +123,25 @@ func (h *RenderHandler) Create(c fiber.Ctx) error {
 		Force:           force,
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "media is not ready") || strings.Contains(err.Error(), "media is not editable") {
-			return c.Status(fiber.StatusConflict).JSON(fiber.Map{"message": err.Error()})
-		}
-		if strings.Contains(err.Error(), "must be validated") {
-			return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"message": err.Error()})
-		}
-		if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "not ready") || strings.Contains(err.Error(), "no segments") || strings.Contains(err.Error(), "no overlapping") {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": err.Error()})
-		}
-		if strings.Contains(err.Error(), "must be") || strings.Contains(err.Error(), "required") {
-			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": err.Error()})
-		}
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": err.Error()})
+		return mapRenderCreateError(c, err)
 	}
 	return c.Status(fiber.StatusAccepted).JSON(presenter.NewRenderResponse(r))
+}
+
+func mapRenderCreateError(c fiber.Ctx, err error) error {
+	if strings.Contains(err.Error(), "media is not ready") || strings.Contains(err.Error(), "media is not editable") {
+		return c.Status(fiber.StatusConflict).JSON(fiber.Map{"message": err.Error()})
+	}
+	if strings.Contains(err.Error(), "must be validated") {
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"message": err.Error()})
+	}
+	if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "not ready") || strings.Contains(err.Error(), "no segments") || strings.Contains(err.Error(), "no overlapping") {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": err.Error()})
+	}
+	if strings.Contains(err.Error(), "must be") || strings.Contains(err.Error(), "required") {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": err.Error()})
+	}
+	return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": err.Error()})
 }
 
 func (h *RenderHandler) ListByMedia(c fiber.Ctx) error {
@@ -113,7 +156,7 @@ func (h *RenderHandler) ListByMedia(c fiber.Ctx) error {
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to list renders"})
 	}
-	return c.Status(fiber.StatusOK).JSON(presenter.NewRenderListResponse(items))
+	return c.Status(fiber.StatusOK).JSON(presenter.NewRenderBatchListResponse(items))
 }
 
 func (h *RenderHandler) GetByID(c fiber.Ctx) error {
@@ -152,7 +195,8 @@ func (h *RenderHandler) Cancel(c fiber.Ctx) error {
 	return c.Status(fiber.StatusOK).JSON(presenter.NewRenderResponse(r))
 }
 
-// Download streams the completed master through the API (no MinIO presign).
+// Download streams a batch (or legacy encode) through the API.
+// Batch download includes master file + masterSplit parts + completed clips (1 file or zip).
 func (h *RenderHandler) Download(c fiber.Ctx) error {
 	if _, err := httpctx.GetUser(c); err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})

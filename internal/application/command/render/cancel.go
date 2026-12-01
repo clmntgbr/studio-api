@@ -43,6 +43,7 @@ func (h *CancelHandler) Handle(ctx context.Context, cmd CancelCommand) (*domainr
 	if err := h.renders.Update(ctx, r); err != nil {
 		return nil, errors.New("failed to cancel render")
 	}
+	_ = syncBatchStatus(ctx, h.renders, r.BatchID, now)
 	if h.media != nil && r.MediaFileID != uuid.Nil {
 		if busy, err := h.renders.HasInFlightByMedia(ctx, r.MediaFileID); err == nil && !busy {
 			_ = mediacmd.FailStep(ctx, h.media, r.MediaFileID, domainmedia.StepRender, now, "cancelled")

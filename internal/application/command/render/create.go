@@ -30,6 +30,10 @@ type CreateCommand struct {
 	BurnSubtitles   bool // burn transcript captions (default style if SubtitleStyleID nil)
 	ClipID          *uuid.UUID
 	Force           bool // supersede any prior fingerprint (render again = full re-encode)
+	// BatchID groups encodes from one Render click. Empty → create a 1-encode batch.
+	BatchID uuid.UUID
+	// SkipStepActivation avoids re-activating the render step for every encode in a batch.
+	SkipStepActivation bool
 }
 
 type assBuilder interface {
@@ -90,6 +94,18 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 	}
 	if kind == domainrender.KindClip && cmd.ClipID == nil {
 		return nil, errors.New("clipId is required for kind clip")
+	}
+
+	batchID := cmd.BatchID
+	if batchID == uuid.Nil {
+		batch := domainrender.NewBatch(cmd.MediaID)
+		batch.Status = domainrender.StatusQueued
+		now := time.Now().UTC()
+		batch.StartedAt = &now
+		if err := h.renders.SaveBatch(ctx, batch); err != nil {
+			return nil, errors.New("failed to create render batch")
+		}
+		batchID = batch.ID
 	}
 
 	mediaFile, err := h.media.GetByID(ctx, cmd.MediaID)
@@ -242,6 +258,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 
 		r := domainrender.New(cmd.MediaID, t.ID, preset.ID, kind, fp, markerPlan)
 		r.ID = renderID
+		r.BatchID = batchID
 		r.SubtitleStyleID = cmd.SubtitleStyleID
 		r.ClipID = cmd.ClipID
 		r.Status = domainrender.StatusPending
@@ -253,13 +270,16 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 			return nil, err
 		}
 		now := time.Now().UTC()
-		if err := mediacmd.RequeueStep(ctx, h.media, cmd.MediaID, domainmedia.StepRender, now); err != nil {
-			r.Status = domainrender.StatusFailed
-			msg := "failed to queue render step"
-			r.ErrorMessage = &msg
-			_ = h.renders.Update(ctx, r)
-			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
-			return nil, err
+		if !cmd.SkipStepActivation {
+			if err := mediacmd.ActivateStep(ctx, h.media, cmd.MediaID, domainmedia.StepRender, now); err != nil {
+				r.Status = domainrender.StatusFailed
+				msg := "failed to queue render step"
+				r.ErrorMessage = &msg
+				_ = h.renders.Update(ctx, r)
+				_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
+				return nil, err
+			}
+			_ = mediacmd.MarkStepRunning(ctx, h.media, cmd.MediaID, domainmedia.StepRender, now)
 		}
 		if err := mediacmd.QueueStep(ctx, h.media, firstMediaID, domainmedia.StepReframe, now); err != nil {
 			r.Status = domainrender.StatusFailed
@@ -306,6 +326,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 
 	r := domainrender.New(cmd.MediaID, t.ID, preset.ID, kind, fp, rawPlan)
 	r.ID = renderID
+	r.BatchID = batchID
 	r.SubtitleStyleID = cmd.SubtitleStyleID
 	r.ClipID = cmd.ClipID
 	r.Status = domainrender.StatusQueued
@@ -319,13 +340,17 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 	if err := mediacmd.MarkMediaRendering(ctx, h.media, cmd.MediaID); err != nil {
 		return nil, err
 	}
-	if err := mediacmd.RequeueStep(ctx, h.media, cmd.MediaID, domainmedia.StepRender, time.Now().UTC()); err != nil {
-		r.Status = domainrender.StatusFailed
-		msg := "failed to queue render step"
-		r.ErrorMessage = &msg
-		_ = h.renders.Update(ctx, r)
-		_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
-		return nil, err
+	nowActivate := time.Now().UTC()
+	if !cmd.SkipStepActivation {
+		if err := mediacmd.ActivateStep(ctx, h.media, cmd.MediaID, domainmedia.StepRender, nowActivate); err != nil {
+			r.Status = domainrender.StatusFailed
+			msg := "failed to queue render step"
+			r.ErrorMessage = &msg
+			_ = h.renders.Update(ctx, r)
+			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
+			return nil, err
+		}
+		_ = mediacmd.MarkStepRunning(ctx, h.media, cmd.MediaID, domainmedia.StepRender, nowActivate)
 	}
 	if err := h.jobs.PublishRenderJob(ctx, r.ID.String(), rawPlan); err != nil {
 		r.Status = domainrender.StatusFailed

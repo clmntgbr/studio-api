@@ -2,6 +2,7 @@ package render
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,8 +36,82 @@ const (
 	StatusCancelled Status = "cancelled"
 )
 
+// Batch groups encodes from one Render click: 0–1 master (+ optional split parts) + N clips.
+type Batch struct {
+	ID           uuid.UUID
+	MediaFileID  uuid.UUID
+	Status       Status
+	Progress     float64
+	ErrorMessage *string
+	CreatedAt    time.Time
+	StartedAt    *time.Time
+	CompletedAt  *time.Time
+	Outputs      []Render // encodes belonging to this batch (filled by list queries)
+}
+
+func NewBatch(mediaFileID uuid.UUID) *Batch {
+	return &Batch{
+		ID:          uuid.New(),
+		MediaFileID: mediaFileID,
+		Status:      StatusPending,
+		CreatedAt:   time.Now().UTC(),
+	}
+}
+
+// AggregateStatus derives batch status from member encodes.
+// Download stays available whenever any encode completed (partial success → completed
+// with failures reflected only via error_message on the batch, set by syncBatch).
+func AggregateStatus(outputs []Render) (Status, float64) {
+	if len(outputs) == 0 {
+		return StatusPending, 0
+	}
+	var sum float64
+	completed, failed, running, queued := 0, 0, 0, 0
+	for _, o := range outputs {
+		switch o.Status {
+		case StatusCompleted:
+			completed++
+			sum += 100 // terminal success always counts full weight
+		case StatusFailed, StatusCancelled, StatusSkipped:
+			failed++
+			// Failed encodes contribute 0 to global progress.
+		case StatusRunning:
+			running++
+			p := o.Progress
+			if p < 0 {
+				p = 0
+			}
+			if p > 100 {
+				p = 100
+			}
+			sum += p
+		case StatusQueued, StatusPending:
+			queued++
+		default:
+			queued++
+		}
+	}
+	progress := sum / float64(len(outputs))
+	if running > 0 || (queued > 0 && completed+failed > 0) {
+		return StatusRunning, progress
+	}
+	if queued > 0 {
+		return StatusQueued, progress
+	}
+	if completed > 0 {
+		// Partial success still "completed" so Download stays enabled; missing
+		// members are simply omitted from the zip (resolveKeys skips non-completed).
+		return StatusCompleted, 100
+	}
+	if failed > 0 {
+		return StatusFailed, progress
+	}
+	return StatusPending, progress
+}
+
 type Render struct {
 	ID              uuid.UUID
+	BatchID         uuid.UUID
 	MediaFileID     uuid.UUID
 	TimelineID      uuid.UUID
 	Kind            Kind
@@ -71,4 +146,23 @@ func New(mediaFileID, timelineID, presetID uuid.UUID, kind Kind, fingerprint str
 		Status:         StatusPending,
 		CreatedAt:      time.Now().UTC(),
 	}
+}
+
+// CollectOutputKeys returns MinIO keys for download (master file + split parts).
+func CollectOutputKeys(r *Render) []string {
+	if r == nil {
+		return nil
+	}
+	keys := make([]string, 0, 1+len(r.OutputParts))
+	if r.StorageKey != nil {
+		if k := strings.TrimSpace(*r.StorageKey); k != "" {
+			keys = append(keys, k)
+		}
+	}
+	for _, p := range r.OutputParts {
+		if k := strings.TrimSpace(p); k != "" {
+			keys = append(keys, k)
+		}
+	}
+	return keys
 }

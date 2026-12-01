@@ -26,6 +26,42 @@ func (r *renderWriteRepository) WithTransaction(ctx context.Context, fn func(ctx
 	})
 }
 
+func (r *renderWriteRepository) SaveBatch(ctx context.Context, b *domainrender.Batch) error {
+	return DBWithContext(ctx, r.db).Create(renderBatchModelFromDomain(b)).Error
+}
+
+func (r *renderWriteRepository) UpdateBatch(ctx context.Context, b *domainrender.Batch) error {
+	return DBWithContext(ctx, r.db).Save(renderBatchModelFromDomain(b)).Error
+}
+
+func (r *renderWriteRepository) GetBatchByID(ctx context.Context, id uuid.UUID) (*domainrender.Batch, error) {
+	var model RenderBatchModel
+	err := DBWithContext(ctx, r.db).First(&model, "id = ?", id).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return renderBatchDomainFromModel(&model), nil
+}
+
+func (r *renderWriteRepository) ListOutputsByBatch(ctx context.Context, batchID uuid.UUID) ([]domainrender.Render, error) {
+	var models []RenderModel
+	err := DBWithContext(ctx, r.db).
+		Where("batch_id = ?", batchID).
+		Order("created_at ASC").
+		Find(&models).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domainrender.Render, 0, len(models))
+	for i := range models {
+		out = append(out, *renderDomainFromModel(&models[i]))
+	}
+	return out, nil
+}
+
 func (r *renderWriteRepository) Save(ctx context.Context, render *domainrender.Render) error {
 	return DBWithContext(ctx, r.db).Create(renderModelFromDomain(render)).Error
 }
@@ -75,6 +111,47 @@ func (r *renderWriteRepository) HasInFlightByMedia(ctx context.Context, mediaFil
 	return n > 0, nil
 }
 
+func (r *renderWriteRepository) HasInFlightByBatch(ctx context.Context, batchID uuid.UUID) (bool, error) {
+	var n int64
+	err := DBWithContext(ctx, r.db).Model(&RenderModel{}).
+		Where("batch_id = ? AND status IN ?", batchID, []string{
+			string(domainrender.StatusPending),
+			string(domainrender.StatusQueued),
+			string(domainrender.StatusRunning),
+		}).
+		Count(&n).Error
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+func renderBatchModelFromDomain(b *domainrender.Batch) *RenderBatchModel {
+	return &RenderBatchModel{
+		ID:           b.ID,
+		MediaFileID:  b.MediaFileID,
+		Status:       string(b.Status),
+		Progress:     b.Progress,
+		ErrorMessage: b.ErrorMessage,
+		CreatedAt:    b.CreatedAt,
+		StartedAt:    b.StartedAt,
+		CompletedAt:  b.CompletedAt,
+	}
+}
+
+func renderBatchDomainFromModel(m *RenderBatchModel) *domainrender.Batch {
+	return &domainrender.Batch{
+		ID:           m.ID,
+		MediaFileID:  m.MediaFileID,
+		Status:       domainrender.Status(m.Status),
+		Progress:     m.Progress,
+		ErrorMessage: m.ErrorMessage,
+		CreatedAt:    m.CreatedAt,
+		StartedAt:    m.StartedAt,
+		CompletedAt:  m.CompletedAt,
+	}
+}
+
 func renderModelFromDomain(r *domainrender.Render) *RenderModel {
 	plan := r.Plan
 	if len(plan) == 0 {
@@ -86,6 +163,7 @@ func renderModelFromDomain(r *domainrender.Render) *RenderModel {
 	}
 	return &RenderModel{
 		ID:              r.ID,
+		BatchID:         r.BatchID,
 		MediaFileID:     r.MediaFileID,
 		TimelineID:      r.TimelineID,
 		Kind:            string(r.Kind),
@@ -119,6 +197,7 @@ func renderDomainFromModel(m *RenderModel) *domainrender.Render {
 	}
 	return &domainrender.Render{
 		ID:              m.ID,
+		BatchID:         m.BatchID,
 		MediaFileID:     m.MediaFileID,
 		TimelineID:      m.TimelineID,
 		Kind:            domainrender.Kind(m.Kind),
