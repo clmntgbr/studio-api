@@ -122,7 +122,7 @@ func (r *renderReadRepository) ListBatchesByMedia(ctx context.Context, mediaFile
 	var rows []renderBatchScan
 	err := r.db.WithContext(ctx).Table("render_batch").
 		Where("media_file_id = ?", mediaFileID).
-		Order("created_at DESC").
+		Order("created_at ASC").
 		Find(&rows).Error
 	if err != nil {
 		return nil, err

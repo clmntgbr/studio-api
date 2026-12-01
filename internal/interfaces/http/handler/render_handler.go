@@ -44,12 +44,12 @@ func NewRenderHandler(
 }
 
 type createRenderBody struct {
-	PresetID        string   `json:"presetId" validate:"required,uuid"`
-	Kind            string   `json:"kind" validate:"omitempty,oneof=master clip audio custom"`
-	SubtitleStyleID *string  `json:"subtitleStyleId" validate:"omitempty,uuid"`
-	BurnSubtitles   *bool    `json:"burnSubtitles"`
-	ClipID          *string  `json:"clipId" validate:"omitempty,uuid"`
-	Force           *bool    `json:"force"`
+	PresetID        string  `json:"presetId" validate:"required,uuid"`
+	Kind            string  `json:"kind" validate:"omitempty,oneof=master clip audio custom"`
+	SubtitleStyleID *string `json:"subtitleStyleId" validate:"omitempty,uuid"`
+	BurnSubtitles   *bool   `json:"burnSubtitles"`
+	ClipID          *string `json:"clipId" validate:"omitempty,uuid"`
+	Force           *bool   `json:"force"`
 	// Batch fields: when includeMaster / clipIds present, create a batch.
 	IncludeMaster *bool    `json:"includeMaster"`
 	ClipIDs       []string `json:"clipIds" validate:"omitempty,dive,uuid"`

@@ -173,6 +173,93 @@ func TestRenderHandler_Create_HandlerError_Internal(t *testing.T) {
 	}
 }
 
+func TestRenderHandler_Create_Batch_Success(t *testing.T) {
+	batch := &mockCreateBatch{}
+	create := &mockCreate{}
+	app := mount(create, nil, nil, nil, nil, true, batch)
+	clipID := testutil.TestOverrideID.String()
+	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/"+testutil.TestMediaID.String()+"/renders", map[string]any{
+		"presetId":      testPresetID.String(),
+		"includeMaster": true,
+		"clipIds":       []string{clipID},
+		"clipPresetId":  testPresetID.String(),
+		"burnSubtitles": true,
+		"force":         true,
+	})
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("status=%d", resp.StatusCode)
+	}
+	if create.calls != 0 {
+		t.Fatalf("legacy create calls=%d", create.calls)
+	}
+	if batch.calls != 1 || !batch.last.IncludeMaster || len(batch.last.ClipIDs) != 1 {
+		t.Fatalf("batch cmd=%+v", batch.last)
+	}
+	if batch.last.ClipPresetID == nil || *batch.last.ClipPresetID != testPresetID {
+		t.Fatalf("clipPreset=%v", batch.last.ClipPresetID)
+	}
+}
+
+func TestRenderHandler_Create_Batch_ClipsOnly_Success(t *testing.T) {
+	batch := &mockCreateBatch{}
+	app := mount(nil, nil, nil, nil, nil, true, batch)
+	clipID := testutil.TestOverrideID.String()
+	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/"+testutil.TestMediaID.String()+"/renders", map[string]any{
+		"presetId":      testPresetID.String(),
+		"includeMaster": false,
+		"clipIds":       []string{clipID},
+	})
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("status=%d", resp.StatusCode)
+	}
+	if batch.calls != 1 || batch.last.IncludeMaster || len(batch.last.ClipIDs) != 1 {
+		t.Fatalf("batch cmd=%+v", batch.last)
+	}
+}
+
+func TestRenderHandler_Create_Batch_HandlerError(t *testing.T) {
+	batch := &mockCreateBatch{err: errors.New("includeMaster and/or clipIds required")}
+	app := mount(nil, nil, nil, nil, nil, true, batch)
+	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/"+testutil.TestMediaID.String()+"/renders", map[string]any{
+		"presetId":      testPresetID.String(),
+		"includeMaster": false,
+		"clipIds":       []string{},
+	})
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Empty clipIds with includeMaster omitted → useBatch false (no batch fields).
+	// Force batch path with includeMaster=false explicitly set above → useBatch true.
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status=%d", resp.StatusCode)
+	}
+}
+
+func TestRenderHandler_Create_Batch_NotReady(t *testing.T) {
+	batch := &mockCreateBatch{err: errors.New("media is not ready")}
+	app := mount(nil, nil, nil, nil, nil, true, batch)
+	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/"+testutil.TestMediaID.String()+"/renders", map[string]any{
+		"presetId":      testPresetID.String(),
+		"includeMaster": true,
+	})
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("status=%d", resp.StatusCode)
+	}
+}
+
 func TestRenderHandler_ListByMedia_Success(t *testing.T) {
 	app := mount(nil, nil, nil, nil, nil, true)
 	req, _ := testutil.JSONRequest(http.MethodGet, "/api/media/"+testutil.TestMediaID.String()+"/renders", nil)

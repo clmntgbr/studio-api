@@ -145,7 +145,7 @@ func sampleBatch() *domainrender.Batch {
 	}
 }
 
-func mount(create *mockCreate, cancel *mockCancel, get *mockGet, list *mockList, download *mockDownload, withUser bool) *fiber.App {
+func mount(create *mockCreate, cancel *mockCancel, get *mockGet, list *mockList, download *mockDownload, withUser bool, batch ...*mockCreateBatch) *fiber.App {
 	if create == nil {
 		create = &mockCreate{}
 	}
@@ -161,8 +161,13 @@ func mount(create *mockCreate, cancel *mockCancel, get *mockGet, list *mockList,
 	if download == nil {
 		download = &mockDownload{}
 	}
-	batch := &mockCreateBatch{}
-	h := handler.NewRenderHandler(create, batch, cancel, get, list, download)
+	var createBatch *mockCreateBatch
+	if len(batch) > 0 && batch[0] != nil {
+		createBatch = batch[0]
+	} else {
+		createBatch = &mockCreateBatch{}
+	}
+	h := handler.NewRenderHandler(create, createBatch, cancel, get, list, download)
 	app := testutil.NewTestApp()
 	auth := testutil.WithUserWithoutProject(testutil.TestUserID)
 	if withUser {

@@ -73,10 +73,12 @@ type stepScan struct {
 
 func (r *mediaReadRepository) ListSteps(ctx context.Context, mediaFileID uuid.UUID) ([]domainmedia.StepView, error) {
 	var rows []stepScan
+	// Order by step_kind enum (= pipeline order). Render is added last on the
+	// enum and must stay at the end even though its row is created early as a placeholder.
 	err := r.db.WithContext(ctx).
 		Table("processing_step").
 		Where("media_file_id = ?", mediaFileID).
-		Order("created_at ASC").
+		Order("kind ASC").
 		Find(&rows).Error
 	if err != nil {
 		return nil, err

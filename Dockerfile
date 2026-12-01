@@ -69,9 +69,11 @@ RUN set -eu; \
 # ============================================
 # Runtime base - shared by every production image
 # ============================================
-FROM alpine:latest AS runtime
+# Pin alpine minor so Trivy/CI don't float on :latest CVE churn.
+FROM alpine:3.21 AS runtime
 
-RUN apk --no-cache add ca-certificates tzdata
+RUN apk upgrade --no-cache \
+    && apk --no-cache add ca-certificates tzdata
 
 RUN addgroup -g 1000 appuser && \
     adduser -D -u 1000 -G appuser appuser

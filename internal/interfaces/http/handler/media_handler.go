@@ -259,8 +259,8 @@ type updateConfigurationBody struct {
 	SpeechMinDurationMs  *int     `json:"speechMinDurationMs" validate:"omitempty,min=0"`
 	FillersEnabled       *bool    `json:"fillersEnabled"`
 	RepetitionsEnabled   *bool    `json:"repetitionsEnabled"`
-	FalseStartsEnabled *bool   `json:"falseStartsEnabled"`
-	MasterSplit        *string `json:"masterSplit" validate:"omitempty,max=64"`
+	FalseStartsEnabled   *bool    `json:"falseStartsEnabled"`
+	MasterSplit          *string  `json:"masterSplit" validate:"omitempty,max=64"`
 	BurnSubtitles        *bool    `json:"burnSubtitles"`
 	RenderMaster         *bool    `json:"renderMaster"`
 	// Empty string clears the preset; non-empty must be a UUID (validated below).
@@ -341,8 +341,8 @@ func (h *MediaHandler) UpdateConfiguration(c fiber.Ctx) error {
 		SpeechMinDurationMs:  body.SpeechMinDurationMs,
 		FillersEnabled:       body.FillersEnabled,
 		RepetitionsEnabled:   body.RepetitionsEnabled,
-		FalseStartsEnabled: body.FalseStartsEnabled,
-		MasterSplit:        body.MasterSplit,
+		FalseStartsEnabled:   body.FalseStartsEnabled,
+		MasterSplit:          body.MasterSplit,
 		BurnSubtitles:        body.BurnSubtitles,
 		RenderMaster:         body.RenderMaster,
 		OutputPresetID:       presetID,

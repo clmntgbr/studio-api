@@ -116,7 +116,7 @@ func (m *mockRender) Handle(_ context.Context, cmd cmdrender.CreateCommand) (*do
 	}
 	return &domainrender.Render{
 		ID:             uuid.MustParse("01960000-0000-7000-8000-0000000000e1"),
-		MediaFileID: testutil.TestMediaID,
+		MediaFileID:    testutil.TestMediaID,
 		TimelineID:     testutil.TestTimelineID,
 		Kind:           domainrender.KindClip,
 		Strategy:       domainrender.StrategyFullRender,

@@ -15,8 +15,8 @@ import (
 )
 
 type fakeRenderRepo struct {
-	saved  *domainrender.Render
-	batch  *domainrender.Batch
+	saved *domainrender.Render
+	batch *domainrender.Batch
 }
 
 func (f *fakeRenderRepo) WithTransaction(context.Context, func(context.Context) error) error {

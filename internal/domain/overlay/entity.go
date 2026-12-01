@@ -20,10 +20,10 @@ type Overlay struct {
 
 func New(kind string, startMs, endMs int64) *Overlay {
 	return &Overlay{
-		ID:        uuid.New(),
-		Kind:      kind,
-		StartMs:   startMs,
-		EndMs:     endMs,
-		Settings:  json.RawMessage(`{}`),
+		ID:       uuid.New(),
+		Kind:     kind,
+		StartMs:  startMs,
+		EndMs:    endMs,
+		Settings: json.RawMessage(`{}`),
 	}
 }

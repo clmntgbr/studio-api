@@ -21,4 +21,3 @@ func GetUser(c fiber.Ctx) (*domainuser.User, error) {
 func SetUser(c fiber.Ctx, user domainuser.User) {
 	c.Locals(UserKey, &user)
 }
-

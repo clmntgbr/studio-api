@@ -36,7 +36,6 @@ func TestSubtitleStyleHandler_List_Unauthorized(t *testing.T) {
 	}
 }
 
-
 func TestSubtitleStyleHandler_List_HandlerError(t *testing.T) {
 	list := &mockList{err: errors.New("boom")}
 	app := mount(nil, nil, nil, nil, list, true)
