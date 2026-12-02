@@ -7,13 +7,15 @@ import (
 	mediacmd "go-api/internal/application/command/media"
 	domaindetection "go-api/internal/domain/detection"
 	domainmedia "go-api/internal/domain/media"
+	"go-api/internal/domain/port"
 	eng "go-api/internal/timeline"
 
 	"github.com/google/uuid"
 )
 
 type PreviewCommand struct {
-	MediaID uuid.UUID
+	OwnerUserID uuid.UUID
+	MediaID     uuid.UUID
 }
 
 type PreviewResult struct {
@@ -24,31 +26,30 @@ type PreviewHandler struct {
 	media      domainmedia.WriteRepository
 	mediaRead  domainmedia.ReadRepository
 	detections domaindetection.ReadRepository
+	clock      port.Clock
 }
 
 func NewPreviewHandler(
 	media domainmedia.WriteRepository,
 	mediaRead domainmedia.ReadRepository,
 	detections domaindetection.ReadRepository,
+	clock port.Clock,
 ) *PreviewHandler {
-	return &PreviewHandler{media: media, mediaRead: mediaRead, detections: detections}
+	return &PreviewHandler{media: media, mediaRead: mediaRead, detections: detections, clock: clock}
 }
 
 func (h *PreviewHandler) Handle(ctx context.Context, cmd PreviewCommand) (*PreviewResult, error) {
 	if cmd.MediaID == uuid.Nil {
 		return nil, errors.New("mediaId is required")
 	}
-	m, err := h.media.GetByID(ctx, cmd.MediaID)
+	m, err := mediacmd.RequireOwned(ctx, h.media, cmd.MediaID, cmd.OwnerUserID)
 	if err != nil {
 		return nil, err
-	}
-	if m == nil {
-		return nil, errors.New("media not found")
 	}
 	if !m.Editable() {
 		return nil, mediacmd.ErrMediaNotEditable
 	}
-	out, err := buildForMedia(ctx, h.media, h.detections, m)
+	out, err := buildForMedia(ctx, h.clock, h.media, h.detections, m)
 	if err != nil {
 		return nil, err
 	}

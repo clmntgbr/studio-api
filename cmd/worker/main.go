@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,7 +14,12 @@ import (
 )
 
 func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+
 	env := config.Load()
+	if err := env.ValidateForWorker(); err != nil {
+		log.Fatalf("config validation failed: %v", err)
+	}
 	db := config.ConnectDatabase(env)
 
 	if err := schema.AssertModelsMatchDB(db); err != nil {
@@ -29,17 +35,17 @@ func main() {
 	go container.Relay.Start(ctx)
 	go func() {
 		if err := container.ResultsConsumer.Start(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("results consumer stopped: %v", err)
+			slog.Error("results consumer stopped", "err", err)
 		}
 	}()
 	go func() {
 		if err := container.ProgressConsumer.Start(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("progress consumer stopped: %v", err)
+			slog.Error("progress consumer stopped", "err", err)
 		}
 	}()
 
 	if err := container.Consumer.Start(ctx); err != nil {
-		log.Printf("worker stopped with error: %v", err)
+		slog.Error("worker stopped with error", "err", err)
 		return
 	}
 }

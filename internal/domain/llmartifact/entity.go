@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"time"
 
+	"go-api/internal/domain/port"
+
 	"github.com/google/uuid"
 )
 
@@ -16,13 +18,13 @@ type Artifact struct {
 	CreatedAt   time.Time
 }
 
-func New(mediaFileID uuid.UUID, kind string, payload json.RawMessage, provider *string) *Artifact {
+func New(clk port.Clock, mediaFileID uuid.UUID, kind string, payload json.RawMessage, provider *string) *Artifact {
 	return &Artifact{
 		ID:          uuid.New(),
 		MediaFileID: mediaFileID,
 		Kind:        kind,
 		Payload:     payload,
 		Provider:    provider,
-		CreatedAt:   time.Now().UTC(),
+		CreatedAt:   clk.Now().UTC(),
 	}
 }

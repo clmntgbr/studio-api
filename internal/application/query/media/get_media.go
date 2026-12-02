@@ -2,7 +2,6 @@ package media
 
 import (
 	"context"
-	"errors"
 
 	domainmedia "go-api/internal/domain/media"
 
@@ -10,7 +9,8 @@ import (
 )
 
 type GetMediaQuery struct {
-	ID uuid.UUID
+	ID          uuid.UUID
+	OwnerUserID uuid.UUID
 }
 
 type GetMediaHandler struct {
@@ -22,12 +22,12 @@ func NewGetMediaHandler(repo domainmedia.ReadRepository) *GetMediaHandler {
 }
 
 func (h *GetMediaHandler) Handle(ctx context.Context, q GetMediaQuery) (*domainmedia.FileView, error) {
-	view, err := h.repo.FindByID(ctx, q.ID)
+	view, err := h.repo.FindByID(ctx, q.ID, q.OwnerUserID)
 	if err != nil {
 		return nil, err
 	}
 	if view == nil {
-		return nil, errors.New("media not found")
+		return nil, domainmedia.ErrNotFound
 	}
 	return view, nil
 }

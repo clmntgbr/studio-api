@@ -64,9 +64,15 @@ type mockDelete struct {
 	err   error
 }
 
-func (m *mockDelete) Handle(_ context.Context, _ cmdmedia.DeleteMediaCommand) error {
+func (m *mockDelete) Handle(_ context.Context, cmd cmdmedia.DeleteMediaCommand) error {
 	m.calls++
-	return m.err
+	if m.err != nil {
+		return m.err
+	}
+	if cmd.OwnerUserID != testutil.TestUserID {
+		return domainmedia.ErrNotFound
+	}
+	return nil
 }
 
 type mockGet struct {
@@ -75,9 +81,15 @@ type mockGet struct {
 	err   error
 }
 
-func (m *mockGet) Handle(_ context.Context, _ querymedia.GetMediaQuery) (*domainmedia.FileView, error) {
+func (m *mockGet) Handle(_ context.Context, q querymedia.GetMediaQuery) (*domainmedia.FileView, error) {
 	m.calls++
-	return m.view, m.err
+	if m.err != nil {
+		return nil, m.err
+	}
+	if m.view != nil && m.view.OwnerUserID != uuid.Nil && q.OwnerUserID != m.view.OwnerUserID {
+		return nil, domainmedia.ErrNotFound
+	}
+	return m.view, nil
 }
 
 type mockList struct {
@@ -155,7 +167,7 @@ func sampleMedia() *domainmedia.MediaFile {
 }
 
 func sampleConfig() *domainmedia.Configuration {
-	cfg := domainmedia.DefaultConfiguration(testutil.TestMediaID)
+	cfg := domainmedia.DefaultConfiguration(testutil.TestClock(), testutil.TestMediaID)
 	cfg.UpdatedAt = time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC)
 	return cfg
 }

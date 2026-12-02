@@ -23,6 +23,7 @@ func NewMediaReadRepository(db *gorm.DB) domainmedia.ReadRepository {
 
 type mediaScan struct {
 	ID               uuid.UUID `gorm:"column:id"`
+	OwnerUserID      uuid.UUID `gorm:"column:owner_user_id"`
 	Position         int       `gorm:"column:position"`
 	SourceKind       string    `gorm:"column:source_kind"`
 	SourceURL        *string   `gorm:"column:source_url"`
@@ -43,9 +44,9 @@ type mediaScan struct {
 	UpdatedAt        time.Time `gorm:"column:updated_at"`
 }
 
-func (r *mediaReadRepository) FindByID(ctx context.Context, id uuid.UUID) (*domainmedia.FileView, error) {
+func (r *mediaReadRepository) FindByID(ctx context.Context, id, ownerUserID uuid.UUID) (*domainmedia.FileView, error) {
 	var m mediaScan
-	err := r.db.WithContext(ctx).Table("media_file").Where("id = ?", id).First(&m).Error
+	err := r.db.WithContext(ctx).Table("media_file").Where("id = ? AND owner_user_id = ?", id, ownerUserID).First(&m).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
@@ -154,8 +155,8 @@ func (r *mediaReadRepository) ListStepRuns(ctx context.Context, mediaFileID uuid
 	return out, nil
 }
 
-func (r *mediaReadRepository) ListAll(ctx context.Context, query paginate.PaginateQuery) ([]domainmedia.FileView, int64, error) {
-	db := r.db.WithContext(ctx).Table("media_file")
+func (r *mediaReadRepository) ListAll(ctx context.Context, ownerUserID uuid.UUID, query paginate.PaginateQuery) ([]domainmedia.FileView, int64, error) {
+	db := r.db.WithContext(ctx).Table("media_file").Where("owner_user_id = ?", ownerUserID)
 	if query.Search != "" {
 		db = db.Where("(title ILIKE ? OR original_filename ILIKE ?)", "%"+query.Search+"%", "%"+query.Search+"%")
 	}
@@ -243,6 +244,7 @@ func (r *mediaReadRepository) GetConfiguration(ctx context.Context, mediaFileID 
 func scanMediaView(m mediaScan) *domainmedia.FileView {
 	return &domainmedia.FileView{
 		ID:               m.ID,
+		OwnerUserID:      m.OwnerUserID,
 		Position:         m.Position,
 		SourceKind:       domainmedia.SourceKind(m.SourceKind),
 		SourceURL:        m.SourceURL,

@@ -50,7 +50,7 @@ x-pipeline-worker: &pipeline-worker
 
 services:
   caddy:
-    image: caddy:2
+    image: caddy:2.9.1@sha256:748016f285ed8c43a9ce6e3aed6d92d3009d90ca41157950880f40beaf3ff62b
     ports: ["80:80", "443:443"]
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -59,6 +59,18 @@ services:
       SITE_ADDRESS: ${CADDY_SITE_ADDRESS}
     networks: [edge]
     restart: unless-stopped
+
+  migrate:
+    <<: *go-prod
+    command: ["./cli", "migrate", "up"]
+    environment:
+      GO_ENV: ${GO_ENV}
+      DATABASE_URL: ${DATABASE_URL}
+    depends_on:
+      database:
+        condition: service_healthy
+    networks: [data]
+    restart: "no"
 
   api:
     <<: *go-prod
@@ -73,6 +85,8 @@ services:
       TRUST_PROXY: "true"
       DATABASE_URL: ${API_DATABASE_URL:-${DATABASE_URL}}
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       database:
         condition: service_healthy
       rabbitmq:
@@ -89,12 +103,22 @@ services:
     <<: *go-prod
     command: ["./worker"]
     environment:
-      <<: *app-env
+      GO_ENV: ${GO_ENV}
+      PORT: ${PORT:-3000}
       DATABASE_URL: ${WORKER_DATABASE_URL:-${DATABASE_URL}}
+      RABBITMQ_URL: ${RABBITMQ_URL}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE}
+      RABBITMQ_QUEUE: ${RABBITMQ_QUEUE}
+      RABBITMQ_ROUTING_KEY: ${RABBITMQ_ROUTING_KEY}
+      RABBITMQ_RETRY_TTL_MS: ${RABBITMQ_RETRY_TTL_MS}
+      CENTRIFUGO_URL: ${CENTRIFUGO_URL}
+      CENTRIFUGO_API_KEY: ${CENTRIFUGO_API_KEY}
       OUTBOX_POLL_INTERVAL: ${OUTBOX_POLL_INTERVAL}
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY}
       WORKER_MAX_RETRIES: ${WORKER_MAX_RETRIES}
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       database:
         condition: service_healthy
       rabbitmq:
@@ -271,7 +295,7 @@ services:
     networks: [egress, backend]
 
   rabbitmq:
-    image: rabbitmq:3.13-management-alpine
+    image: rabbitmq:3.13.7-management-alpine@sha256:606d8c0d6b3c18d1da9afc53bc7cdb2a8d5486df91b5a9830e9e07626c9ae281
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -287,7 +311,7 @@ services:
     restart: unless-stopped
 
   minio:
-    image: ghcr.io/coollabsio/minio:RELEASE.2025-10-15T17-29-55Z
+    image: ghcr.io/coollabsio/minio:RELEASE.2025-10-15T17-29-55Z@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9
     healthcheck:
       test:
         [
@@ -308,7 +332,7 @@ services:
     restart: unless-stopped
 
   mc:
-    image: ghcr.io/coollabsio/minio:RELEASE.2025-10-15T17-29-55Z
+    image: ghcr.io/coollabsio/minio:RELEASE.2025-10-15T17-29-55Z@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9
     depends_on:
       minio:
         condition: service_healthy
@@ -340,7 +364,7 @@ services:
     networks: [backend]
 
   centrifugo:
-    image: centrifugo/centrifugo:v5
+    image: centrifugo/centrifugo:v5.4.9@sha256:90be10af3cb1c73c6b6cff8f6bcf02f8c0537d6aa1ed9f2cfe59a9e776a0c3d5
     # Mount the file (not the directory): empty dir mounts drop namespaces → channel 102.
     command: ["centrifugo", "-c", "/centrifugo/config.json"]
     volumes:
@@ -359,7 +383,7 @@ services:
     restart: unless-stopped
 
   database:
-    image: postgres:17
+    image: postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -d \"$$POSTGRES_DB\" -U \"$$POSTGRES_USER\""]
       interval: 5s

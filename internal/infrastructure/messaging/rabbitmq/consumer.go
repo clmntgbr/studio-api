@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 
 	"go-api/internal/application/messaging"
 	"go-api/internal/application/registry"
@@ -50,19 +50,18 @@ func (c *Consumer) Start(ctx context.Context) error {
 		return fmt.Errorf("consume: %w", err)
 	}
 
-	log.Printf(
-		"rabbitmq consumer started on queue %s (concurrency=%d maxRetries=%d dlq=%s)",
-		c.topology.Queue,
-		c.concurrency,
-		c.maxRetries,
-		c.topology.DLQ,
+	slog.Info("rabbitmq consumer started",
+		"queue", c.topology.Queue,
+		"concurrency", c.concurrency,
+		"maxRetries", c.maxRetries,
+		"dlq", c.topology.DLQ,
 	)
 
 	sem := make(chan struct{}, c.concurrency)
 	for {
 		select {
 		case <-ctx.Done():
-			log.Println("rabbitmq consumer stopped")
+			slog.Info("rabbitmq consumer stopped")
 			return nil
 		case msg, ok := <-msgs:
 			if !ok {
@@ -80,7 +79,7 @@ func (c *Consumer) Start(ctx context.Context) error {
 func (c *Consumer) handleDelivery(ctx context.Context, m amqp.Delivery) {
 	var envelope port.EventEnvelope
 	if err := json.Unmarshal(m.Body, &envelope); err != nil {
-		log.Printf("invalid event envelope: %v", err)
+		slog.Error("invalid event envelope", "err", err)
 		c.sendToDLQ(m, "invalid_envelope")
 		_ = m.Ack(false)
 		return
@@ -95,24 +94,22 @@ func (c *Consumer) handleDelivery(ctx context.Context, m amqp.Delivery) {
 	var nonRetryable *messaging.NonRetryableError
 	attempts := retryCount(m)
 	if errors.As(err, &nonRetryable) || attempts >= c.maxRetries {
-		log.Printf(
-			"moving event to DLQ type=%s eventId=%s attempts=%d err=%v",
-			envelope.Type,
-			envelope.EventID,
-			attempts,
-			err,
+		slog.Error("moving event to DLQ",
+			"type", envelope.Type,
+			"eventId", envelope.EventID,
+			"attempts", attempts,
+			"err", err,
 		)
 		c.sendToDLQ(m, "handler_failed")
 		_ = m.Ack(false)
 		return
 	}
 
-	log.Printf(
-		"retryable failure type=%s eventId=%s attempts=%d err=%v → retry queue",
-		envelope.Type,
-		envelope.EventID,
-		attempts,
-		err,
+	slog.Info("retryable failure, routing to retry queue",
+		"type", envelope.Type,
+		"eventId", envelope.EventID,
+		"attempts", attempts,
+		"err", err,
 	)
 	// Never requeue=true: dead-letter to retry queue (TTL), then back to main.
 	_ = m.Nack(false, false)
@@ -140,7 +137,7 @@ func (c *Consumer) sendToDLQ(m amqp.Delivery, reason string) {
 		},
 	)
 	if err != nil {
-		log.Printf("failed to publish to DLQ: %v", err)
+		slog.Error("failed to publish to DLQ", "err", err)
 	}
 }
 

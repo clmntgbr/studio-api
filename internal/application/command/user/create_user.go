@@ -19,14 +19,15 @@ type CreateUserCommand struct {
 type CreateUserHandler struct {
 	repo   domainuser.UserWriteRepository
 	outbox port.OutboxRepository
+	clock  port.Clock
 }
 
-func NewCreateUserHandler(repo domainuser.UserWriteRepository, outbox port.OutboxRepository) *CreateUserHandler {
-	return &CreateUserHandler{repo: repo, outbox: outbox}
+func NewCreateUserHandler(repo domainuser.UserWriteRepository, outbox port.OutboxRepository, clock port.Clock) *CreateUserHandler {
+	return &CreateUserHandler{repo: repo, outbox: outbox, clock: clock}
 }
 
 func (h *CreateUserHandler) Handle(ctx context.Context, cmd CreateUserCommand) (*domainuser.User, error) {
-	u := domainuser.NewUser(cmd.ClerkID, cmd.FirstName, cmd.LastName, cmd.Email, cmd.Banned)
+	u := domainuser.NewUser(h.clock, cmd.ClerkID, cmd.FirstName, cmd.LastName, cmd.Email, cmd.Banned)
 
 	err := h.repo.WithTransaction(ctx, func(txCtx context.Context) error {
 		if err := h.repo.Save(txCtx, u); err != nil {
@@ -35,6 +36,9 @@ func (h *CreateUserHandler) Handle(ctx context.Context, cmd CreateUserCommand) (
 		return h.outbox.StoreEvents(txCtx, u.PullEvents())
 	})
 	if err != nil {
+		if errors.Is(err, domainuser.ErrConflict) {
+			return nil, domainuser.ErrConflict
+		}
 		return nil, errors.New("failed to create user")
 	}
 

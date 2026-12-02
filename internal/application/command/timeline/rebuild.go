@@ -2,18 +2,20 @@ package timeline
 
 import (
 	"context"
-	"errors"
 
+	mediacmd "go-api/internal/application/command/media"
 	domaindetection "go-api/internal/domain/detection"
 	domainmedia "go-api/internal/domain/media"
 	domaintimeline "go-api/internal/domain/timeline"
+	"go-api/internal/domain/port"
 	eng "go-api/internal/timeline"
 
 	"github.com/google/uuid"
 )
 
 type RebuildCommand struct {
-	MediaID uuid.UUID
+	OwnerUserID uuid.UUID
+	MediaID     uuid.UUID
 }
 
 type RebuildHandler struct {
@@ -21,6 +23,7 @@ type RebuildHandler struct {
 	detections domaindetection.ReadRepository
 	timelines  domaintimeline.WriteRepository
 	timelineR  domaintimeline.ReadRepository
+	clock      port.Clock
 }
 
 func NewRebuildHandler(
@@ -28,19 +31,17 @@ func NewRebuildHandler(
 	detections domaindetection.ReadRepository,
 	timelines domaintimeline.WriteRepository,
 	timelineR domaintimeline.ReadRepository,
+	clock port.Clock,
 ) *RebuildHandler {
-	return &RebuildHandler{media: media, detections: detections, timelines: timelines, timelineR: timelineR}
+	return &RebuildHandler{media: media, detections: detections, timelines: timelines, timelineR: timelineR, clock: clock}
 }
 
 func (h *RebuildHandler) Handle(ctx context.Context, cmd RebuildCommand) (*domaintimeline.Timeline, eng.Output, error) {
-	m, err := h.media.GetByID(ctx, cmd.MediaID)
+	m, err := mediacmd.RequireOwned(ctx, h.media, cmd.MediaID, cmd.OwnerUserID)
 	if err != nil {
 		return nil, eng.Output{}, err
 	}
-	if m == nil {
-		return nil, eng.Output{}, errors.New("media not found")
-	}
-	out, err := buildForMedia(ctx, h.media, h.detections, m)
+	out, err := buildForMedia(ctx, h.clock, h.media, h.detections, m)
 	if err != nil {
 		return nil, eng.Output{}, err
 	}
@@ -57,7 +58,7 @@ func (h *RebuildHandler) Handle(ctx context.Context, cmd RebuildCommand) (*domai
 	decisions := mapDecisions(out)
 
 	if head == nil {
-		t := domaintimeline.New(cmd.MediaID, 1, out.Fingerprint, out.DurationMs)
+		t := domaintimeline.New(h.clock, cmd.MediaID, 1, out.Fingerprint, out.DurationMs)
 		err = h.timelines.WithTransaction(ctx, func(txCtx context.Context) error {
 			return h.timelines.Save(txCtx, t, segments, decisions)
 		})

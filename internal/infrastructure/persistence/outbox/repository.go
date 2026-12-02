@@ -52,38 +52,49 @@ func (r *repository) StoreEvents(ctx context.Context, events []event.DomainEvent
 		Create(&rows).Error
 }
 
-func (r *repository) FetchUnpublished(ctx context.Context, limit int) ([]port.OutboxMessage, error) {
-	var rows []OutboxEvent
-	err := r.db.WithContext(ctx).
-		Where("published_at IS NULL").
-		Order("created_at ASC").
-		Limit(limit).
-		Find(&rows).Error
-	if err != nil {
-		return nil, err
-	}
+func (r *repository) RelayBatch(ctx context.Context, limit int, fn func(port.OutboxMessage) error) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var rows []OutboxEvent
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
+			Where("published_at IS NULL").
+			Order("created_at ASC").
+			Limit(limit).
+			Find(&rows).Error
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return nil
+		}
 
-	messages := make([]port.OutboxMessage, 0, len(rows))
-	for _, row := range rows {
-		messages = append(messages, port.OutboxMessage{
-			ID:          row.ID,
-			AggregateID: row.AggregateID,
-			EventType:   row.EventType,
-			Payload:     []byte(row.Payload),
-			CreatedAt:   row.CreatedAt,
-			PublishedAt: row.PublishedAt,
-		})
-	}
-	return messages, nil
-}
+		publishedIDs := make([]uuid.UUID, 0, len(rows))
+		var publishErr error
+		for _, row := range rows {
+			msg := port.OutboxMessage{
+				ID:          row.ID,
+				AggregateID: row.AggregateID,
+				EventType:   row.EventType,
+				Payload:     []byte(row.Payload),
+				CreatedAt:   row.CreatedAt,
+				PublishedAt: row.PublishedAt,
+			}
+			if err := fn(msg); err != nil {
+				publishErr = err
+				break
+			}
+			publishedIDs = append(publishedIDs, row.ID)
+		}
 
-func (r *repository) MarkPublished(ctx context.Context, ids []uuid.UUID) error {
-	if len(ids) == 0 {
-		return nil
-	}
-	now := time.Now().UTC()
-	return r.db.WithContext(ctx).
-		Model(&OutboxEvent{}).
-		Where("id IN ?", ids).
-		Update("published_at", now).Error
+		if len(publishedIDs) == 0 {
+			return publishErr
+		}
+
+		now := time.Now().UTC()
+		if err := tx.Model(&OutboxEvent{}).
+			Where("id IN ?", publishedIDs).
+			Update("published_at", now).Error; err != nil {
+			return err
+		}
+		return publishErr
+	})
 }

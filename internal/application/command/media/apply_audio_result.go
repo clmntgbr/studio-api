@@ -21,43 +21,44 @@ type ApplyAudioResultCommand struct {
 type ApplyAudioResultHandler struct {
 	media  domainmedia.WriteRepository
 	outbox port.OutboxRepository
+	clock  port.Clock
 }
 
-func NewApplyAudioResultHandler(media domainmedia.WriteRepository, outbox port.OutboxRepository) *ApplyAudioResultHandler {
-	return &ApplyAudioResultHandler{media: media, outbox: outbox}
+func NewApplyAudioResultHandler(media domainmedia.WriteRepository, outbox port.OutboxRepository, clock port.Clock) *ApplyAudioResultHandler {
+	return &ApplyAudioResultHandler{media: media, outbox: outbox, clock: clock}
 }
 
 func (h *ApplyAudioResultHandler) Handle(ctx context.Context, cmd ApplyAudioResultCommand) error {
 	if cmd.AnalysisKey == "" {
 		return errors.New("analysisKey is required")
 	}
-	m, err := h.media.GetByID(ctx, cmd.MediaID)
-	if err != nil {
-		return err
-	}
-	if m == nil {
-		return errors.New("media not found")
-	}
-
-	step, err := h.media.GetStep(ctx, m.ID, domainmedia.StepAudio)
-	if err != nil {
-		return err
-	}
-	if step != nil && step.Status == domainmedia.StepStatusCompleted {
-		return nil
-	}
-
-	m.RecordAudioReady(cmd.AnalysisKey, cmd.TranscriptionKey, cmd.MasterKey)
 	now := time.Now().UTC()
 
-	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+		m, err := h.media.GetByIDForUpdate(txCtx, cmd.MediaID)
+		if err != nil {
+			return err
+		}
+		if m == nil {
+			return domainmedia.ErrNotFound
+		}
+
+		step, err := h.media.GetStep(txCtx, m.ID, domainmedia.StepAudio)
+		if err != nil {
+			return err
+		}
+		if step != nil && step.Status == domainmedia.StepStatusCompleted {
+			return nil
+		}
+
+		m.RecordAudioReady(h.clock, cmd.AnalysisKey, cmd.TranscriptionKey, cmd.MasterKey)
 		if err := h.media.Update(txCtx, m); err != nil {
 			return err
 		}
 		assets := []*domainmedia.Asset{
-			domainmedia.NewAsset(m.ID, domainmedia.AssetKindAnalysis, cmd.AnalysisKey, nil, nil),
-			domainmedia.NewAsset(m.ID, domainmedia.AssetKindTranscription, cmd.TranscriptionKey, nil, nil),
-			domainmedia.NewAsset(m.ID, domainmedia.AssetKindMaster, cmd.MasterKey, nil, nil),
+			domainmedia.NewAsset(h.clock, m.ID, domainmedia.AssetKindAnalysis, cmd.AnalysisKey, nil, nil),
+			domainmedia.NewAsset(h.clock, m.ID, domainmedia.AssetKindTranscription, cmd.TranscriptionKey, nil, nil),
+			domainmedia.NewAsset(h.clock, m.ID, domainmedia.AssetKindMaster, cmd.MasterKey, nil, nil),
 		}
 		for _, a := range assets {
 			if a.StorageKey == "" {
@@ -67,16 +68,16 @@ func (h *ApplyAudioResultHandler) Handle(ctx context.Context, cmd ApplyAudioResu
 				return err
 			}
 		}
-		if err := completeStep(txCtx, h.media, m.ID, domainmedia.StepAudio, now); err != nil {
+		if err := completeStep(txCtx, h.clock, h.media, m.ID, domainmedia.StepAudio, now); err != nil {
 			return err
 		}
-		if err := queueStep(txCtx, h.media, m.ID, domainmedia.StepWaveform, now); err != nil {
+		if err := queueStep(txCtx, h.clock, h.media, m.ID, domainmedia.StepWaveform, now); err != nil {
 			return err
 		}
-		if err := queueStep(txCtx, h.media, m.ID, domainmedia.StepSilence, now); err != nil {
+		if err := queueStep(txCtx, h.clock, h.media, m.ID, domainmedia.StepSilence, now); err != nil {
 			return err
 		}
-		if err := queueStep(txCtx, h.media, m.ID, domainmedia.StepTranscribe, now); err != nil {
+		if err := queueStep(txCtx, h.clock, h.media, m.ID, domainmedia.StepTranscribe, now); err != nil {
 			return err
 		}
 		return h.outbox.StoreEvents(txCtx, m.PullEvents())
@@ -84,5 +85,5 @@ func (h *ApplyAudioResultHandler) Handle(ctx context.Context, cmd ApplyAudioResu
 	if err != nil {
 		return err
 	}
-	return tryMarkMediaReady(ctx, h.media, h.outbox, cmd.MediaID)
+	return tryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

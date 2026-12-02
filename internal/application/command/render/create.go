@@ -23,6 +23,7 @@ import (
 )
 
 type CreateCommand struct {
+	OwnerUserID     uuid.UUID
 	MediaID         uuid.UUID
 	PresetID        uuid.UUID
 	Kind            string
@@ -50,6 +51,7 @@ type CreateHandler struct {
 	storage      port.ObjectStorage
 	ass          assBuilder
 	renderBucket string
+	clock        port.Clock
 }
 
 func NewCreateHandler(
@@ -62,6 +64,7 @@ func NewCreateHandler(
 	storage port.ObjectStorage,
 	ass assBuilder,
 	renderBucket string,
+	clock port.Clock,
 ) *CreateHandler {
 	return &CreateHandler{
 		renders:      renders,
@@ -73,6 +76,7 @@ func NewCreateHandler(
 		storage:      storage,
 		ass:          ass,
 		renderBucket: renderBucket,
+		clock:        clock,
 	}
 }
 
@@ -98,7 +102,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 
 	batchID := cmd.BatchID
 	if batchID == uuid.Nil {
-		batch := domainrender.NewBatch(cmd.MediaID)
+		batch := domainrender.NewBatch(h.clock, cmd.MediaID)
 		batch.Status = domainrender.StatusQueued
 		now := time.Now().UTC()
 		batch.StartedAt = &now
@@ -108,12 +112,9 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 		batchID = batch.ID
 	}
 
-	mediaFile, err := h.media.GetByID(ctx, cmd.MediaID)
+	mediaFile, err := mediacmd.RequireOwned(ctx, h.media, cmd.MediaID, cmd.OwnerUserID)
 	if err != nil {
 		return nil, err
-	}
-	if mediaFile == nil {
-		return nil, errors.New("media not found")
 	}
 	if !mediaFile.CanEnqueueRender() {
 		return nil, mediacmd.ErrMediaNotReady
@@ -124,7 +125,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 		return nil, err
 	}
 	if t == nil {
-		return nil, errors.New("timeline not found")
+		return nil, domaintimeline.ErrNotFound
 	}
 	segments, err := h.timelines.ListSegments(ctx, t.ID)
 	if err != nil {
@@ -152,7 +153,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 			return nil, err
 		}
 		if clip == nil || clip.MediaFileID != cmd.MediaID {
-			return nil, errors.New("clip not found")
+			return nil, domainclip.ErrNotFound
 		}
 	}
 
@@ -180,7 +181,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 			if existing.Status == domainrender.StatusQueued ||
 				existing.Status == domainrender.StatusRunning ||
 				existing.Status == domainrender.StatusPending {
-				if err := mediacmd.MarkMediaRendering(ctx, h.media, cmd.MediaID); err != nil {
+				if err := mediacmd.MarkMediaRendering(ctx, h.clock, h.media, cmd.MediaID); err != nil {
 					return nil, err
 				}
 			}
@@ -256,7 +257,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 			return nil, err
 		}
 
-		r := domainrender.New(cmd.MediaID, t.ID, preset.ID, kind, fp, markerPlan)
+		r := domainrender.New(h.clock, cmd.MediaID, t.ID, preset.ID, kind, fp, markerPlan)
 		r.ID = renderID
 		r.BatchID = batchID
 		r.SubtitleStyleID = cmd.SubtitleStyleID
@@ -266,27 +267,27 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 		if err := h.renders.Save(ctx, r); err != nil {
 			return nil, errors.New("failed to create render")
 		}
-		if err := mediacmd.MarkMediaRendering(ctx, h.media, cmd.MediaID); err != nil {
+		if err := mediacmd.MarkMediaRendering(ctx, h.clock, h.media, cmd.MediaID); err != nil {
 			return nil, err
 		}
 		now := time.Now().UTC()
 		if !cmd.SkipStepActivation {
-			if err := mediacmd.ActivateStep(ctx, h.media, cmd.MediaID, domainmedia.StepRender, now); err != nil {
+			if err := mediacmd.ActivateStep(ctx, h.clock, h.media, cmd.MediaID, domainmedia.StepRender, now); err != nil {
 				r.Status = domainrender.StatusFailed
 				msg := "failed to queue render step"
 				r.ErrorMessage = &msg
 				_ = h.renders.Update(ctx, r)
-				_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
+				_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.clock, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
 				return nil, err
 			}
-			_ = mediacmd.MarkStepRunning(ctx, h.media, cmd.MediaID, domainmedia.StepRender, now)
+			_ = mediacmd.MarkStepRunning(ctx, h.clock, h.media, cmd.MediaID, domainmedia.StepRender, now)
 		}
-		if err := mediacmd.QueueStep(ctx, h.media, firstMediaID, domainmedia.StepReframe, now); err != nil {
+		if err := mediacmd.QueueStep(ctx, h.clock, h.media, firstMediaID, domainmedia.StepReframe, now); err != nil {
 			r.Status = domainrender.StatusFailed
 			msg := "failed to queue reframe"
 			r.ErrorMessage = &msg
 			_ = h.renders.Update(ctx, r)
-			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
+			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.clock, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
 			return nil, err
 		}
 		if err := h.jobs.PublishReframeJob(ctx, firstMediaID.String(), proxyAsset.StorageKey, preset.Width, preset.Height); err != nil {
@@ -294,7 +295,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 			msg := "failed to enqueue reframe"
 			r.ErrorMessage = &msg
 			_ = h.renders.Update(ctx, r)
-			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
+			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.clock, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
 			return nil, errors.New("failed to enqueue reframe")
 		}
 		return r, nil
@@ -324,7 +325,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 		return nil, err
 	}
 
-	r := domainrender.New(cmd.MediaID, t.ID, preset.ID, kind, fp, rawPlan)
+	r := domainrender.New(h.clock, cmd.MediaID, t.ID, preset.ID, kind, fp, rawPlan)
 	r.ID = renderID
 	r.BatchID = batchID
 	r.SubtitleStyleID = cmd.SubtitleStyleID
@@ -337,28 +338,28 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 	if err := h.renders.Save(ctx, r); err != nil {
 		return nil, errors.New("failed to create render")
 	}
-	if err := mediacmd.MarkMediaRendering(ctx, h.media, cmd.MediaID); err != nil {
+	if err := mediacmd.MarkMediaRendering(ctx, h.clock, h.media, cmd.MediaID); err != nil {
 		return nil, err
 	}
 	nowActivate := time.Now().UTC()
 	if !cmd.SkipStepActivation {
-		if err := mediacmd.ActivateStep(ctx, h.media, cmd.MediaID, domainmedia.StepRender, nowActivate); err != nil {
+		if err := mediacmd.ActivateStep(ctx, h.clock, h.media, cmd.MediaID, domainmedia.StepRender, nowActivate); err != nil {
 			r.Status = domainrender.StatusFailed
 			msg := "failed to queue render step"
 			r.ErrorMessage = &msg
 			_ = h.renders.Update(ctx, r)
-			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
+			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.clock, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
 			return nil, err
 		}
-		_ = mediacmd.MarkStepRunning(ctx, h.media, cmd.MediaID, domainmedia.StepRender, nowActivate)
+		_ = mediacmd.MarkStepRunning(ctx, h.clock, h.media, cmd.MediaID, domainmedia.StepRender, nowActivate)
 	}
 	if err := h.jobs.PublishRenderJob(ctx, r.ID.String(), rawPlan); err != nil {
 		r.Status = domainrender.StatusFailed
 		msg := "failed to enqueue render"
 		r.ErrorMessage = &msg
 		_ = h.renders.Update(ctx, r)
-		_ = mediacmd.FailStep(ctx, h.media, cmd.MediaID, domainmedia.StepRender, time.Now().UTC(), msg)
-		_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
+		_ = mediacmd.FailStep(ctx, h.clock, h.media, cmd.MediaID, domainmedia.StepRender, time.Now().UTC(), msg)
+		_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.clock, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
 		return nil, errors.New("failed to enqueue render")
 	}
 	return r, nil

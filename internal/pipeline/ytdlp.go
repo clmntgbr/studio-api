@@ -55,9 +55,13 @@ func DownloadURL(ctx context.Context, cfg YTDLPConfig, rawURL, workDir string) (
 	)
 
 	outTemplate := filepath.Join(workDir, "original.%(ext)s")
+	// ValidatePublicHTTPURL checks the entry URL only. yt-dlp opens its own HTTP
+	// connections and may follow redirects to hosts not validated here (DNS rebinding,
+	// TOCTOU). Enforce egress at the network layer where that risk matters.
 	args := []string{
 		"--no-playlist",
 		"--no-mtime",
+		"--socket-timeout", "30",
 		"--newline",
 		"--max-filesize", fmt.Sprintf("%dM", maxMB),
 		"-f", format,

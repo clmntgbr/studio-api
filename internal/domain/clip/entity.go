@@ -3,6 +3,8 @@ package clip
 import (
 	"time"
 
+	"go-api/internal/domain/port"
+
 	"github.com/google/uuid"
 )
 
@@ -22,7 +24,7 @@ type Clip struct {
 	CreatedAt     time.Time
 }
 
-func New(mediaFileID uuid.UUID, startMs, endMs int64, origin string) *Clip {
+func New(clk port.Clock, mediaFileID uuid.UUID, startMs, endMs int64, origin string) *Clip {
 	if origin == "" {
 		origin = "llm"
 	}
@@ -32,6 +34,6 @@ func New(mediaFileID uuid.UUID, startMs, endMs int64, origin string) *Clip {
 		SourceStartMs: startMs,
 		SourceEndMs:   endMs,
 		Origin:        origin,
-		CreatedAt:     time.Now().UTC(),
+		CreatedAt:     clk.Now().UTC(),
 	}
 }

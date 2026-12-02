@@ -18,10 +18,11 @@ import (
 type EnqueueScenesHandler struct {
 	jobs  port.JobPublisher
 	media domainmedia.WriteRepository
+	clock port.Clock
 }
 
-func NewEnqueueScenesHandler(jobs port.JobPublisher, media domainmedia.WriteRepository) *EnqueueScenesHandler {
-	return &EnqueueScenesHandler{jobs: jobs, media: media}
+func NewEnqueueScenesHandler(jobs port.JobPublisher, media domainmedia.WriteRepository, clock port.Clock) *EnqueueScenesHandler {
+	return &EnqueueScenesHandler{jobs: jobs, media: media, clock: clock}
 }
 
 func (h *EnqueueScenesHandler) Handle(ctx context.Context, payload []byte) error {
@@ -36,7 +37,7 @@ func (h *EnqueueScenesHandler) Handle(ctx context.Context, payload []byte) error
 	if err != nil {
 		return messaging.NonRetryable(err)
 	}
-	if err := mediacmd.QueueStep(ctx, h.media, mediaID, domainmedia.StepScenes, time.Now().UTC()); err != nil {
+	if err := mediacmd.QueueStep(ctx, h.clock, h.media, mediaID, domainmedia.StepScenes, time.Now().UTC()); err != nil {
 		return messaging.Retryable(err)
 	}
 	attempt := 1

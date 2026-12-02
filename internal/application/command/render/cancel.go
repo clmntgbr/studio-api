@@ -8,30 +8,31 @@ import (
 	mediacmd "go-api/internal/application/command/media"
 	domainmedia "go-api/internal/domain/media"
 	domainrender "go-api/internal/domain/render"
+	"go-api/internal/domain/port"
 
 	"github.com/google/uuid"
 )
 
 type CancelCommand struct {
-	RenderID uuid.UUID
+	OwnerUserID uuid.UUID
+	RenderID    uuid.UUID
 }
 
 type CancelHandler struct {
-	renders domainrender.WriteRepository
-	media   domainmedia.WriteRepository
+	renders     domainrender.WriteRepository
+	rendersRead domainrender.ReadRepository
+	media       domainmedia.WriteRepository
+	clock       port.Clock
 }
 
-func NewCancelHandler(renders domainrender.WriteRepository, media domainmedia.WriteRepository) *CancelHandler {
-	return &CancelHandler{renders: renders, media: media}
+func NewCancelHandler(renders domainrender.WriteRepository, rendersRead domainrender.ReadRepository, media domainmedia.WriteRepository, clock port.Clock) *CancelHandler {
+	return &CancelHandler{renders: renders, rendersRead: rendersRead, media: media, clock: clock}
 }
 
 func (h *CancelHandler) Handle(ctx context.Context, cmd CancelCommand) (*domainrender.Render, error) {
-	r, err := h.renders.GetByID(ctx, cmd.RenderID)
+	r, err := RequireRenderOwned(ctx, h.media, h.rendersRead, cmd.RenderID, cmd.OwnerUserID)
 	if err != nil {
 		return nil, err
-	}
-	if r == nil {
-		return nil, errors.New("render not found")
 	}
 	switch r.Status {
 	case domainrender.StatusCompleted, domainrender.StatusFailed, domainrender.StatusCancelled:
@@ -46,9 +47,9 @@ func (h *CancelHandler) Handle(ctx context.Context, cmd CancelCommand) (*domainr
 	_ = syncBatchStatus(ctx, h.renders, r.BatchID, now)
 	if h.media != nil && r.MediaFileID != uuid.Nil {
 		if busy, err := h.renders.HasInFlightByMedia(ctx, r.MediaFileID); err == nil && !busy {
-			_ = mediacmd.FailStep(ctx, h.media, r.MediaFileID, domainmedia.StepRender, now, "cancelled")
+			_ = mediacmd.FailStep(ctx, h.clock, h.media, r.MediaFileID, domainmedia.StepRender, now, "cancelled")
 		}
 	}
-	_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, r.MediaFileID)
+	_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.clock, h.media, h.renders.HasInFlightByMedia, r.MediaFileID)
 	return r, nil
 }

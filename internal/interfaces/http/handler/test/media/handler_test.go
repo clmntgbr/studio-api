@@ -76,7 +76,7 @@ func TestMediaHandler_FromURL_InvalidURL_Blocked(t *testing.T) {
 func TestMediaHandler_GetByID_Success(t *testing.T) {
 	m := sampleMedia()
 	get := &mockGet{view: &domainmedia.FileView{
-		ID: m.ID, SourceKind: m.SourceKind, Status: m.Status,
+		ID: m.ID, OwnerUserID: testutil.TestUserID, SourceKind: m.SourceKind, Status: m.Status,
 		CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
 	}}
 	h := newHandler(nil, nil, nil, nil, nil, get, nil)
@@ -176,7 +176,7 @@ func TestMediaHandler_FromURL_Success(t *testing.T) {
 }
 
 func TestMediaHandler_GetByID_NotFound(t *testing.T) {
-	get := &mockGet{err: errors.New("media not found")}
+	get := &mockGet{err: domainmedia.ErrNotFound}
 	h := newHandler(nil, nil, nil, nil, nil, get, nil)
 	app := mount(h, true)
 	req, _ := testutil.JSONRequest(http.MethodGet, "/api/media/"+testutil.TestMediaID.String(), nil)
@@ -201,6 +201,41 @@ func TestMediaHandler_Delete_Success(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("status=%d", resp.StatusCode)
+	}
+}
+
+func TestMediaHandler_GetByID_WrongOwner_NotFound(t *testing.T) {
+	m := sampleMedia()
+	get := &mockGet{view: &domainmedia.FileView{
+		ID: m.ID, OwnerUserID: testutil.TestUserID, Status: m.Status,
+	}}
+	h := newHandler(nil, nil, nil, nil, nil, get, nil)
+	app := testutil.NewTestApp()
+	app.Get("/api/media/:id", testutil.WithUserWithoutProject(testutil.TestOtherUserID), h.GetByID)
+	req, _ := testutil.JSONRequest(http.MethodGet, "/api/media/"+testutil.TestMediaID.String(), nil)
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status=%d", resp.StatusCode)
+	}
+}
+
+func TestMediaHandler_Delete_WrongOwner_NotFound(t *testing.T) {
+	del := &mockDelete{}
+	h := newHandler(nil, nil, nil, nil, del, nil, nil)
+	app := testutil.NewTestApp()
+	app.Delete("/api/media/:id", testutil.WithUserWithoutProject(testutil.TestOtherUserID), h.Delete)
+	req, _ := testutil.JSONRequest(http.MethodDelete, "/api/media/"+testutil.TestMediaID.String(), nil)
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
 }

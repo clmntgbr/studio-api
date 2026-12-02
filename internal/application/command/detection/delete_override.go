@@ -20,6 +20,7 @@ type DeleteOverrideHandler struct {
 	detections domaindetection.WriteRepository
 	detectionR domaindetection.ReadRepository
 	outbox     port.OutboxRepository
+	clock      port.Clock
 }
 
 func NewDeleteOverrideHandler(
@@ -27,12 +28,14 @@ func NewDeleteOverrideHandler(
 	detections domaindetection.WriteRepository,
 	detectionR domaindetection.ReadRepository,
 	outbox port.OutboxRepository,
+	clock port.Clock,
 ) *DeleteOverrideHandler {
 	return &DeleteOverrideHandler{
 		media:      media,
 		detections: detections,
 		detectionR: detectionR,
 		outbox:     outbox,
+		clock:      clock,
 	}
 }
 
@@ -42,7 +45,7 @@ func (h *DeleteOverrideHandler) Handle(ctx context.Context, cmd DeleteOverrideCo
 		return err
 	}
 	if o == nil {
-		return errors.New("override not found")
+		return domaindetection.ErrNotFound
 	}
 
 	m, err := h.media.GetByID(ctx, o.MediaFileID)
@@ -50,14 +53,14 @@ func (h *DeleteOverrideHandler) Handle(ctx context.Context, cmd DeleteOverrideCo
 		return err
 	}
 	if m == nil {
-		return errors.New("media not found")
+		return domainmedia.ErrNotFound
 	}
 
 	eventKind := "override"
 	if o.Kind != nil {
 		eventKind = string(*o.Kind)
 	}
-	m.RecordDetectionsUpdated(eventKind)
+	m.RecordDetectionsUpdated(h.clock, eventKind)
 
 	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
 		if err := h.detections.DeleteOverride(txCtx, o.ID); err != nil {

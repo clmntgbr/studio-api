@@ -23,14 +23,16 @@ type CreateOverrideHandler struct {
 	media      domainmedia.WriteRepository
 	detections domaindetection.WriteRepository
 	outbox     port.OutboxRepository
+	clock      port.Clock
 }
 
 func NewCreateOverrideHandler(
 	media domainmedia.WriteRepository,
 	detections domaindetection.WriteRepository,
 	outbox port.OutboxRepository,
+	clock port.Clock,
 ) *CreateOverrideHandler {
-	return &CreateOverrideHandler{media: media, detections: detections, outbox: outbox}
+	return &CreateOverrideHandler{media: media, detections: detections, outbox: outbox, clock: clock}
 }
 
 func (h *CreateOverrideHandler) Handle(ctx context.Context, cmd CreateOverrideCommand) (*domaindetection.Override, error) {
@@ -59,15 +61,15 @@ func (h *CreateOverrideHandler) Handle(ctx context.Context, cmd CreateOverrideCo
 		return nil, err
 	}
 	if m == nil {
-		return nil, errors.New("media not found")
+		return nil, domainmedia.ErrNotFound
 	}
 
-	o := domaindetection.NewOverride(m.ID, action, cmd.SourceStartMs, cmd.SourceEndMs, kind)
+	o := domaindetection.NewOverride(h.clock, m.ID, action, cmd.SourceStartMs, cmd.SourceEndMs, kind)
 	eventKind := "override"
 	if kind != nil {
 		eventKind = string(*kind)
 	}
-	m.RecordDetectionsUpdated(eventKind)
+	m.RecordDetectionsUpdated(h.clock, eventKind)
 
 	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
 		if err := h.detections.SaveOverride(txCtx, o); err != nil {

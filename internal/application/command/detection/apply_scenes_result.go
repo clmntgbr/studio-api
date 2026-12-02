@@ -36,17 +36,20 @@ type ApplyScenesResultHandler struct {
 	media      domainmedia.WriteRepository
 	detections domaindetection.WriteRepository
 	outbox     port.OutboxRepository
+	clock      port.Clock
 }
 
 func NewApplyScenesResultHandler(
 	media domainmedia.WriteRepository,
 	detections domaindetection.WriteRepository,
 	outbox port.OutboxRepository,
+	clock port.Clock,
 ) *ApplyScenesResultHandler {
 	return &ApplyScenesResultHandler{
 		media:      media,
 		detections: detections,
 		outbox:     outbox,
+		clock:      clock,
 	}
 }
 
@@ -54,71 +57,70 @@ func (h *ApplyScenesResultHandler) Handle(ctx context.Context, cmd ApplyScenesRe
 	if cmd.ScenesKey == "" {
 		return errors.New("scenesKey is required")
 	}
-	m, err := h.media.GetByID(ctx, cmd.MediaID)
-	if err != nil {
-		return err
-	}
-	if m == nil {
-		return errors.New("media not found")
-	}
-
-	step, err := h.media.GetStep(ctx, m.ID, domainmedia.StepScenes)
-	if err != nil {
-		return err
-	}
-	if step != nil && step.Status == domainmedia.StepStatusCompleted {
-		return nil
-	}
-	// Ignore stale results from a previous attempt after reanalyze.
-	if step != nil && cmd.Attempt > 0 && step.Attempt > cmd.Attempt {
-		return nil
-	}
-
 	detector := cmd.Detector
 	if detector == "" {
 		detector = "scenes.pyscenedetect@1"
 	}
 	now := time.Now().UTC()
 
-	const minConfidence = 0.55
-	items := make([]*domaindetection.Detection, 0, len(cmd.AdCandidates))
-	for _, c := range cmd.AdCandidates {
-		if c.SourceEndMs <= c.SourceStartMs {
-			continue
+	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+		m, err := h.media.GetByIDForUpdate(txCtx, cmd.MediaID)
+		if err != nil {
+			return err
 		}
-		if c.Confidence != nil && *c.Confidence < minConfidence {
-			continue
+		if m == nil {
+			return domainmedia.ErrNotFound
 		}
-		payload, _ := json.Marshal(map[string]any{
-			"reason":          c.Reason,
-			"cutCount":        c.CutCount,
-			"scenesKey":       cmd.ScenesKey,
+
+		step, err := h.media.GetStep(txCtx, m.ID, domainmedia.StepScenes)
+		if err != nil {
+			return err
+		}
+		if step != nil && step.Status == domainmedia.StepStatusCompleted {
+			return nil
+		}
+		// Ignore stale results from a previous attempt after reanalyze.
+		if step != nil && cmd.Attempt > 0 && step.Attempt > cmd.Attempt {
+			return nil
+		}
+
+		const minConfidence = 0.55
+		items := make([]*domaindetection.Detection, 0, len(cmd.AdCandidates))
+		for _, c := range cmd.AdCandidates {
+			if c.SourceEndMs <= c.SourceStartMs {
+				continue
+			}
+			if c.Confidence != nil && *c.Confidence < minConfidence {
+				continue
+			}
+			payload, _ := json.Marshal(map[string]any{
+				"reason":          c.Reason,
+				"cutCount":        c.CutCount,
+				"scenesKey":       cmd.ScenesKey,
+				"adCandidatesKey": cmd.AdCandidatesKey,
+			})
+			d := domaindetection.New(h.clock, m.ID, domaindetection.KindAd, c.SourceStartMs, c.SourceEndMs, detector, payload)
+			d.Confidence = c.Confidence
+			items = append(items, d)
+		}
+
+		scenesMeta, _ := json.Marshal(map[string]any{
+			"sceneCount":      cmd.SceneCount,
+			"detector":        detector,
 			"adCandidatesKey": cmd.AdCandidatesKey,
 		})
-		d := domaindetection.New(m.ID, domaindetection.KindAd, c.SourceStartMs, c.SourceEndMs, detector, payload)
-		d.Confidence = c.Confidence
-		items = append(items, d)
-	}
+		adMeta, _ := json.Marshal(map[string]any{
+			"count":     len(items),
+			"detector":  detector,
+			"scenesKey": cmd.ScenesKey,
+		})
 
-	scenesMeta, _ := json.Marshal(map[string]any{
-		"sceneCount":      cmd.SceneCount,
-		"detector":        detector,
-		"adCandidatesKey": cmd.AdCandidatesKey,
-	})
-	adMeta, _ := json.Marshal(map[string]any{
-		"count":     len(items),
-		"detector":  detector,
-		"scenesKey": cmd.ScenesKey,
-	})
-
-	m.RecordDetectionsUpdated(string(domaindetection.KindAd))
-
-	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
-		if err := h.media.SaveAsset(txCtx, domainmedia.NewAsset(m.ID, domainmedia.AssetKindScenes, cmd.ScenesKey, nil, scenesMeta)); err != nil {
+		m.RecordDetectionsUpdated(h.clock, string(domaindetection.KindAd))
+		if err := h.media.SaveAsset(txCtx, domainmedia.NewAsset(h.clock, m.ID, domainmedia.AssetKindScenes, cmd.ScenesKey, nil, scenesMeta)); err != nil {
 			return err
 		}
 		if cmd.AdCandidatesKey != "" {
-			if err := h.media.SaveAsset(txCtx, domainmedia.NewAsset(m.ID, domainmedia.AssetKindAdCandidates, cmd.AdCandidatesKey, nil, adMeta)); err != nil {
+			if err := h.media.SaveAsset(txCtx, domainmedia.NewAsset(h.clock, m.ID, domainmedia.AssetKindAdCandidates, cmd.AdCandidatesKey, nil, adMeta)); err != nil {
 				return err
 			}
 		}
@@ -131,7 +133,7 @@ func (h *ApplyScenesResultHandler) Handle(ctx context.Context, cmd ApplyScenesRe
 		if err := h.media.Update(txCtx, m); err != nil {
 			return err
 		}
-		if err := mediacmd.CompleteStep(txCtx, h.media, m.ID, domainmedia.StepScenes, now); err != nil {
+		if err := mediacmd.CompleteStep(txCtx, h.clock, h.media, m.ID, domainmedia.StepScenes, now); err != nil {
 			return err
 		}
 		return h.outbox.StoreEvents(txCtx, m.PullEvents())

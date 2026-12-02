@@ -2,32 +2,28 @@ package clip
 
 import (
 	"context"
-	"errors"
 
+	clipcmd "go-api/internal/application/command/clip"
 	domainclip "go-api/internal/domain/clip"
+	domainmedia "go-api/internal/domain/media"
 
 	"github.com/google/uuid"
 )
 
 type GetQuery struct {
-	ID uuid.UUID
+	OwnerUserID uuid.UUID
+	ID          uuid.UUID
 }
 
 type GetHandler struct {
-	repo domainclip.ReadRepository
+	repo  domainclip.ReadRepository
+	media domainmedia.WriteRepository
 }
 
-func NewGetHandler(repo domainclip.ReadRepository) *GetHandler {
-	return &GetHandler{repo: repo}
+func NewGetHandler(repo domainclip.ReadRepository, media domainmedia.WriteRepository) *GetHandler {
+	return &GetHandler{repo: repo, media: media}
 }
 
 func (h *GetHandler) Handle(ctx context.Context, q GetQuery) (*domainclip.Clip, error) {
-	c, err := h.repo.FindByID(ctx, q.ID)
-	if err != nil {
-		return nil, err
-	}
-	if c == nil {
-		return nil, errors.New("clip not found")
-	}
-	return c, nil
+	return clipcmd.RequireClipOwned(ctx, h.repo, h.media, q.ID, q.OwnerUserID)
 }

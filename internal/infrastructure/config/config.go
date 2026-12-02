@@ -43,6 +43,8 @@ type Config struct {
 	S3BucketMedia         string
 	S3BucketRenders       string
 	MinioWebhookSecret    string
+	TrustProxy            bool
+	TrustProxyCIDRs       []string
 }
 
 // IsProduction reports whether env is a production deployment (GO_ENV).
@@ -65,17 +67,19 @@ func Load() *Config {
 
 	return &Config{
 		DatabaseURL:           getEnv("DATABASE_URL"),
-		ClerkWebhookSecret:    getEnv("CLERK_WEBHOOK_SECRET"),
-		Port:                  getEnv("PORT"),
+		ClerkWebhookSecret:    getEnvOrDefault("CLERK_WEBHOOK_SECRET", ""),
+		Port:                  getEnvOrDefault("PORT", "3000"),
 		Environment:           getEnv("GO_ENV"),
-		ClerkSecretKey:        getEnv("CLERK_SECRET_KEY"),
-		ClerkFrontendAPI:      getEnv("CLERK_FRONTEND_API"),
-		CORSAllowedOrigins:    strings.Split(getEnv("CORS_ALLOWED_ORIGINS"), ","),
+		ClerkSecretKey:        getEnvOrDefault("CLERK_SECRET_KEY", ""),
+		ClerkFrontendAPI:      getEnvOrDefault("CLERK_FRONTEND_API", ""),
+		CORSAllowedOrigins:    splitNonEmpty(getEnvOrDefault("CORS_ALLOWED_ORIGINS", "")),
 		CORSAllowCredentials:  getEnvBool("CORS_ALLOW_CREDENTIALS"),
-		CORSAllowMethods:      strings.Split(getEnv("CORS_ALLOW_METHODS"), ","),
-		CORSAllowHeaders:      strings.Split(getEnv("CORS_ALLOW_HEADERS"), ","),
-		CORSMaxAge:            getEnvInt("CORS_MAX_AGE"),
-		RateLimitMax:          getEnvInt("RATE_LIMIT_MAX"),
+		CORSAllowMethods:      splitNonEmpty(getEnvOrDefault("CORS_ALLOW_METHODS", "")),
+		CORSAllowHeaders:      splitNonEmpty(getEnvOrDefault("CORS_ALLOW_HEADERS", "")),
+		CORSMaxAge:            getEnvIntOrDefault("CORS_MAX_AGE", 86400),
+		RateLimitMax:          getEnvIntOrDefault("RATE_LIMIT_MAX", 0),
+		TrustProxy:            getEnvBool("TRUST_PROXY"),
+		TrustProxyCIDRs:       splitNonEmpty(getEnvOrDefault("TRUST_PROXY_CIDRS", "")),
 		RabbitMQURL:           getEnv("RABBITMQ_URL"),
 		RabbitMQExchange:      getEnvOrDefault("RABBITMQ_EXCHANGE", "domain.events"),
 		RabbitMQQueue:         getEnvOrDefault("RABBITMQ_QUEUE", "domain.events"),
@@ -86,7 +90,7 @@ func Load() *Config {
 		WorkerConcurrency:     getEnvIntOrDefault("WORKER_CONCURRENCY", 4),
 		CentrifugoURL:         getEnv("CENTRIFUGO_URL"),
 		CentrifugoAPIKey:      getEnv("CENTRIFUGO_API_KEY"),
-		CentrifugoTokenSecret: getEnv("CENTRIFUGO_TOKEN_SECRET"),
+		CentrifugoTokenSecret: getEnvOrDefault("CENTRIFUGO_TOKEN_SECRET", ""),
 		CentrifugoPublicWSURL: getEnvOrDefault("CENTRIFUGO_PUBLIC_WS_URL", ""),
 		S3Endpoint:            getEnvOrDefault("S3_ENDPOINT", "http://minio:9000"),
 		S3PublicEndpoint:      getEnvOrDefault("S3_PUBLIC_ENDPOINT", "http://localhost:9000"),

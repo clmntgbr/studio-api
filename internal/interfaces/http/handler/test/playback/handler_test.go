@@ -2,6 +2,7 @@ package playbacktest
 
 import (
 	"errors"
+	domainmedia "go-api/internal/domain/media"
 	"io"
 	"net/http"
 	"strings"
@@ -77,7 +78,7 @@ func TestPlaybackHandler_Get_InvalidMediaID(t *testing.T) {
 }
 
 func TestPlaybackHandler_Get_NotFound(t *testing.T) {
-	playback := &mockPlayback{err: errors.New("media not found")}
+	playback := &mockPlayback{err: domainmedia.ErrNotFound}
 	app := mount(playback, nil, true)
 	req, _ := testutil.JSONRequest(http.MethodGet, "/api/media/"+testutil.TestMediaID.String()+"/playback", nil)
 	resp, err := app.Test(req)
@@ -249,7 +250,7 @@ func TestPlaybackHandler_Stream_InvalidMediaID(t *testing.T) {
 }
 
 func TestPlaybackHandler_Stream_NotFound(t *testing.T) {
-	stream := &mockStream{err: errors.New("media not found")}
+	stream := &mockStream{err: domainmedia.ErrNotFound}
 	app := mount(nil, stream, true)
 	req, _ := testutil.JSONRequest(http.MethodGet, "/api/media/"+testutil.TestMediaID.String()+"/stream", nil)
 	resp, err := app.Test(req)

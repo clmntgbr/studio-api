@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"go-api/internal/domain/event"
+	"go-api/internal/domain/port"
 
 	"github.com/google/uuid"
 )
@@ -21,8 +22,8 @@ type User struct {
 	events []event.DomainEvent
 }
 
-func NewUser(clerkID, firstName, lastName, email string, banned bool) *User {
-	now := time.Now().UTC()
+func NewUser(clk port.Clock, clerkID, firstName, lastName, email string, banned bool) *User {
+	now := clk.Now().UTC()
 	u := &User{
 		ID:        uuid.New(),
 		ClerkID:   clerkID,
@@ -56,14 +57,14 @@ func (u *User) recordEvent(e event.DomainEvent) {
 	u.events = append(u.events, e)
 }
 
-func (u *User) ApplyUpdate(firstName, lastName, email string, banned bool) {
+func (u *User) ApplyUpdate(clk port.Clock, firstName, lastName, email string, banned bool) {
 	u.FirstName = firstName
 	u.LastName = lastName
 	u.Banned = banned
 	if email != "" {
 		u.Email = email
 	}
-	u.UpdatedAt = time.Now().UTC()
+	u.UpdatedAt = clk.Now().UTC()
 	u.recordEvent(UserUpdated{
 		ID:        uuid.New().String(),
 		UserID:    u.ID.String(),
@@ -76,11 +77,11 @@ func (u *User) ApplyUpdate(firstName, lastName, email string, banned bool) {
 	})
 }
 
-func (u *User) MarkDeleted() {
+func (u *User) MarkDeleted(clk port.Clock) {
 	u.recordEvent(UserDeleted{
 		ID:        uuid.New().String(),
 		UserID:    u.ID.String(),
 		ClerkID:   u.ClerkID,
-		Timestamp: time.Now().UTC(),
+		Timestamp: clk.Now().UTC(),
 	})
 }

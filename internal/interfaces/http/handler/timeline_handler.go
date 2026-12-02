@@ -6,6 +6,7 @@ import (
 	cmdtimeline "go-api/internal/application/command/timeline"
 	querytimeline "go-api/internal/application/query/timeline"
 	httpctx "go-api/internal/interfaces/http/context"
+	"go-api/internal/interfaces/http/httperr"
 	"go-api/internal/interfaces/http/presenter"
 	"go-api/internal/interfaces/http/validation"
 
@@ -45,17 +46,18 @@ type timelinePreviewBody struct {
 }
 
 func (h *TimelineHandler) Get(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	mediaID, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid media id"})
 	}
-	view, err := h.getHandler.Handle(c.Context(), querytimeline.GetTimelineQuery{MediaID: mediaID})
+	view, err := h.getHandler.Handle(c.Context(), querytimeline.GetTimelineQuery{MediaID: mediaID, OwnerUserID: user.ID})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Timeline not found"})
+		if httperr.NotFoundOr500(c, err, "Timeline not found") {
+			return nil
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to get timeline"})
 	}
@@ -63,14 +65,15 @@ func (h *TimelineHandler) Get(c fiber.Ctx) error {
 }
 
 func (h *TimelineHandler) ListVersions(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	mediaID, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid media id"})
 	}
-	items, err := h.listVersionsHandler.Handle(c.Context(), querytimeline.ListVersionsQuery{MediaID: mediaID})
+	items, err := h.listVersionsHandler.Handle(c.Context(), querytimeline.ListVersionsQuery{MediaID: mediaID, OwnerUserID: user.ID})
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to list timeline versions"})
 	}
@@ -78,7 +81,8 @@ func (h *TimelineHandler) ListVersions(c fiber.Ctx) error {
 }
 
 func (h *TimelineHandler) Preview(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	mediaID, err := uuid.Parse(c.Params("id"))
@@ -94,10 +98,11 @@ func (h *TimelineHandler) Preview(c fiber.Ctx) error {
 	// Body mediaId is optional; path media is the source of truth.
 	_ = body
 	result, err := h.previewHandler.Handle(c.Context(), cmdtimeline.PreviewCommand{
-		MediaID: mediaID,
+		OwnerUserID: user.ID,
+		MediaID:     mediaID,
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "no media") {
+		if httperr.IsNotFound(err) || strings.Contains(err.Error(), "no media") {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": err.Error()})
 		}
 		if strings.Contains(err.Error(), "media is not editable") || strings.Contains(err.Error(), "media is not ready") {
@@ -126,7 +131,8 @@ func (h *TimelineHandler) GetSubtitlesSRT(c fiber.Ctx) error {
 }
 
 func (h *TimelineHandler) getSubtitles(c fiber.Ctx, format string) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	mediaID, err := uuid.Parse(c.Params("id"))
@@ -142,12 +148,13 @@ func (h *TimelineHandler) getSubtitles(c fiber.Ctx, format string) error {
 		styleID = &id
 	}
 	body, contentType, err := h.getSubtitlesHandler.Handle(c.Context(), querytimeline.GetSubtitlesQuery{
-		MediaID: mediaID,
-		StyleID: styleID,
-		Format:  format,
+		OwnerUserID: user.ID,
+		MediaID:     mediaID,
+		StyleID:     styleID,
+		Format:      format,
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "no segments") {
+		if httperr.IsNotFound(err) || strings.Contains(err.Error(), "no segments") {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": err.Error()})
 		}
 		if strings.Contains(err.Error(), "must be") {
@@ -178,7 +185,8 @@ func (h *TimelineHandler) GetExportPremiere(c fiber.Ctx) error {
 }
 
 func (h *TimelineHandler) getExport(c fiber.Ctx, format string) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	mediaID, err := uuid.Parse(c.Params("id"))
@@ -186,11 +194,12 @@ func (h *TimelineHandler) getExport(c fiber.Ctx, format string) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid media id"})
 	}
 	body, contentType, filename, err := h.getExportHandler.Handle(c.Context(), querytimeline.GetExportQuery{
-		MediaID: mediaID,
-		Format:  format,
+		OwnerUserID: user.ID,
+		MediaID:     mediaID,
+		Format:      format,
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "no segments") {
+		if httperr.IsNotFound(err) || strings.Contains(err.Error(), "no segments") {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": err.Error()})
 		}
 		if strings.Contains(err.Error(), "must be") {

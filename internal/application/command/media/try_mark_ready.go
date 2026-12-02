@@ -56,11 +56,11 @@ func requiredStepsForReady(m *domainmedia.MediaFile, textEnabled bool) []domainm
 
 // TryMarkMediaReady sets status=ready when all required (non-render) steps are done.
 // Only transitions from processing → ready. Ignores uploading/fetching/rendering/failed/ready.
-func TryMarkMediaReady(ctx context.Context, repo domainmedia.WriteRepository, outbox port.OutboxRepository, mediaID uuid.UUID) error {
-	return tryMarkMediaReady(ctx, repo, outbox, mediaID)
+func TryMarkMediaReady(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, outbox port.OutboxRepository, mediaID uuid.UUID) error {
+	return tryMarkMediaReady(ctx, clk, repo, outbox, mediaID)
 }
 
-func tryMarkMediaReady(ctx context.Context, repo domainmedia.WriteRepository, outbox port.OutboxRepository, mediaID uuid.UUID) error {
+func tryMarkMediaReady(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, outbox port.OutboxRepository, mediaID uuid.UUID) error {
 	m, err := repo.GetByID(ctx, mediaID)
 	if err != nil || m == nil {
 		return err
@@ -84,10 +84,10 @@ func tryMarkMediaReady(ctx context.Context, repo domainmedia.WriteRepository, ou
 		}
 	}
 
-	m.MarkReady()
+	m.MarkReady(clk)
 	return repo.WithTransaction(ctx, func(txCtx context.Context) error {
 		// Render is on-demand but the step row must always exist for the Steps UI.
-		if err := EnsurePendingStep(txCtx, repo, mediaID, domainmedia.StepRender); err != nil {
+		if err := EnsurePendingStep(txCtx, clk, repo, mediaID, domainmedia.StepRender); err != nil {
 			return err
 		}
 		if err := repo.Update(txCtx, m); err != nil {
@@ -101,7 +101,7 @@ func tryMarkMediaReady(ctx context.Context, repo domainmedia.WriteRepository, ou
 }
 
 // MarkMediaProcessing moves ready/rendering media back to processing (reanalyze).
-func MarkMediaProcessing(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID) error {
+func MarkMediaProcessing(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, mediaID uuid.UUID) error {
 	m, err := repo.GetByID(ctx, mediaID)
 	if err != nil || m == nil {
 		return err
@@ -109,12 +109,12 @@ func MarkMediaProcessing(ctx context.Context, repo domainmedia.WriteRepository, 
 	if m.Status != domainmedia.StatusReady && m.Status != domainmedia.StatusRendering {
 		return nil
 	}
-	m.MarkProcessing()
+	m.MarkProcessing(clk)
 	return repo.Update(ctx, m)
 }
 
 // MarkMediaRendering sets media to rendering when an encode is enqueued.
-func MarkMediaRendering(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID) error {
+func MarkMediaRendering(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, mediaID uuid.UUID) error {
 	m, err := repo.GetByID(ctx, mediaID)
 	if err != nil || m == nil {
 		return err
@@ -125,13 +125,14 @@ func MarkMediaRendering(ctx context.Context, repo domainmedia.WriteRepository, m
 	if m.Status != domainmedia.StatusReady {
 		return ErrMediaNotReady
 	}
-	m.MarkRendering()
+	m.MarkRendering(clk)
 	return repo.Update(ctx, m)
 }
 
 // ReturnMediaToReadyIfIdle sets ready when no in-flight renders remain.
 func ReturnMediaToReadyIfIdle(
 	ctx context.Context,
+	clk port.Clock,
 	mediaRepo domainmedia.WriteRepository,
 	inFlight func(context.Context, uuid.UUID) (bool, error),
 	mediaID uuid.UUID,
@@ -150,6 +151,6 @@ func ReturnMediaToReadyIfIdle(
 	if m.Status != domainmedia.StatusRendering {
 		return nil
 	}
-	m.ReturnToReady()
+	m.ReturnToReady(clk)
 	return mediaRepo.Update(ctx, m)
 }

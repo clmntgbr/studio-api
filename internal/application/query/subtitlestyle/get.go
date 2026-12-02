@@ -2,7 +2,6 @@ package subtitlestyle
 
 import (
 	"context"
-	"errors"
 
 	domainstyle "go-api/internal/domain/subtitlestyle"
 
@@ -10,7 +9,8 @@ import (
 )
 
 type GetQuery struct {
-	ID uuid.UUID
+	OwnerUserID uuid.UUID
+	ID          uuid.UUID
 }
 
 type GetHandler struct {
@@ -22,12 +22,12 @@ func NewGetHandler(repo domainstyle.ReadRepository) *GetHandler {
 }
 
 func (h *GetHandler) Handle(ctx context.Context, q GetQuery) (*domainstyle.Style, error) {
-	s, err := h.repo.FindByID(ctx, q.ID)
+	s, err := h.repo.FindByID(ctx, q.ID, q.OwnerUserID)
 	if err != nil {
 		return nil, err
 	}
 	if s == nil {
-		return nil, errors.New("subtitle style not found")
+		return nil, domainstyle.ErrNotFound
 	}
 	return s, nil
 }

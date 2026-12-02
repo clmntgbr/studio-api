@@ -74,9 +74,15 @@ type mockGet struct {
 	err error
 }
 
-func (m *mockGet) Handle(_ context.Context, _ queryrender.GetQuery) (*domainrender.Render, error) {
-	if m.out != nil || m.err != nil {
-		return m.out, m.err
+func (m *mockGet) Handle(_ context.Context, q queryrender.GetQuery) (*domainrender.Render, error) {
+	if m.err != nil {
+		return nil, m.err
+	}
+	if m.out != nil && q.OwnerUserID != testutil.TestUserID {
+		return nil, domainrender.ErrNotFound
+	}
+	if m.out != nil {
+		return m.out, nil
 	}
 	return sampleRender(), nil
 }

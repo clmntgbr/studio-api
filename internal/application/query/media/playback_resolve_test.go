@@ -27,6 +27,12 @@ func (f *fakeMediaPlayback) UpdateFromStatuses(context.Context, *domainmedia.Med
 func (f *fakeMediaPlayback) GetByID(context.Context, uuid.UUID) (*domainmedia.MediaFile, error) {
 	return f.file, nil
 }
+func (f *fakeMediaPlayback) GetByIDForOwner(ctx context.Context, id, _ uuid.UUID) (*domainmedia.MediaFile, error) {
+	return f.GetByID(ctx, id)
+}
+func (f *fakeMediaPlayback) GetByIDForUpdate(ctx context.Context, id uuid.UUID) (*domainmedia.MediaFile, error) {
+	return f.GetByID(ctx, id)
+}
 func (f *fakeMediaPlayback) Delete(context.Context, uuid.UUID) error { panic("unused") }
 func (f *fakeMediaPlayback) SaveAsset(context.Context, *domainmedia.Asset) error {
 	panic("unused")

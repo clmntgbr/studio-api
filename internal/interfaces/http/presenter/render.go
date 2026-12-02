@@ -71,15 +71,16 @@ type RenderResponse struct {
 }
 
 type RenderBatchResponse struct {
-	ID           string           `json:"id"`
-	MediaFileID  string           `json:"mediaFileId"`
-	Status       string           `json:"status"`
-	Progress     float64          `json:"progress"`
-	ErrorMessage *string          `json:"errorMessage,omitempty"`
-	CreatedAt    time.Time        `json:"createdAt"`
-	StartedAt    *time.Time       `json:"startedAt,omitempty"`
-	CompletedAt  *time.Time       `json:"completedAt,omitempty"`
-	Outputs      []RenderResponse `json:"outputs"`
+	ID            string           `json:"id"`
+	MediaFileID   string           `json:"mediaFileId"`
+	Status        string           `json:"status"`
+	Progress      float64          `json:"progress"`
+	ErrorMessage  *string          `json:"errorMessage,omitempty"`
+	CreatedAt     time.Time        `json:"createdAt"`
+	StartedAt     *time.Time       `json:"startedAt,omitempty"`
+	CompletedAt   *time.Time       `json:"completedAt,omitempty"`
+	Outputs       []RenderResponse `json:"outputs"`
+	FailedClipIds []string         `json:"failedClipIds,omitempty"`
 }
 
 func NewRenderResponse(r *domainrender.Render) RenderResponse {
@@ -127,16 +128,21 @@ func NewRenderBatchResponse(b *domainrender.Batch) RenderBatchResponse {
 	for i := range b.Outputs {
 		outputs = append(outputs, NewRenderResponse(&b.Outputs[i]))
 	}
+	failed := make([]string, 0, len(b.FailedClipIDs))
+	for _, id := range b.FailedClipIDs {
+		failed = append(failed, id.String())
+	}
 	return RenderBatchResponse{
-		ID:           b.ID.String(),
-		MediaFileID:  b.MediaFileID.String(),
-		Status:       string(b.Status),
-		Progress:     b.Progress,
-		ErrorMessage: b.ErrorMessage,
-		CreatedAt:    b.CreatedAt,
-		StartedAt:    b.StartedAt,
-		CompletedAt:  b.CompletedAt,
-		Outputs:      outputs,
+		ID:            b.ID.String(),
+		MediaFileID:   b.MediaFileID.String(),
+		Status:        string(b.Status),
+		Progress:      b.Progress,
+		ErrorMessage:  b.ErrorMessage,
+		CreatedAt:     b.CreatedAt,
+		StartedAt:     b.StartedAt,
+		CompletedAt:   b.CompletedAt,
+		Outputs:       outputs,
+		FailedClipIds: failed,
 	}
 }
 

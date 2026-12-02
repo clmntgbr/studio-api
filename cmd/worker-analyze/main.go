@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -11,11 +11,13 @@ import (
 )
 
 func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
 	if err := workerstub.Run(ctx, "analyze"); err != nil {
-		log.Printf("worker-analyze stopped: %v", err)
+		slog.Error("worker-analyze stopped", "err", err)
 		return
 	}
 }

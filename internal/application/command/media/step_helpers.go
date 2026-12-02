@@ -5,23 +5,24 @@ import (
 	"time"
 
 	domainmedia "go-api/internal/domain/media"
+	"go-api/internal/domain/port"
 
 	"github.com/google/uuid"
 )
 
 // CompleteStep marks a processing step completed and appends a timing run.
-func CompleteStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
-	return completeStep(ctx, repo, mediaID, kind, at)
+func CompleteStep(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
+	return completeStep(ctx, clk, repo, mediaID, kind, at)
 }
 
-func completeStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
+func completeStep(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
 	step, err := repo.GetStep(ctx, mediaID, kind)
 	if err != nil {
 		return err
 	}
 	created := false
 	if step == nil {
-		step = domainmedia.NewProcessingStep(mediaID, kind)
+		step = domainmedia.NewProcessingStep(clk, mediaID, kind)
 		created = true
 	}
 	if !created && step.Status == domainmedia.StepStatusCompleted {
@@ -38,7 +39,7 @@ func completeStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID
 		step.Attempt = 1
 	}
 
-	run := domainmedia.NewProcessingStepRun(mediaID, kind, step.Attempt, started, at, domainmedia.StepStatusCompleted, nil)
+	run := domainmedia.NewProcessingStepRun(clk, mediaID, kind, step.Attempt, started, at, domainmedia.StepStatusCompleted, nil)
 
 	if created {
 		if err := repo.SaveStep(ctx, step); err != nil {
@@ -54,21 +55,21 @@ func completeStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID
 
 // MarkStepRunning sets a step to running (first progress tick). Idempotent for completed steps.
 // Optional progress (0–100 or 0–1) is stored normalized to 0–1 when higher than current.
-func MarkStepRunning(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
-	return markStepRunning(ctx, repo, mediaID, kind, at, nil)
+func MarkStepRunning(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
+	return markStepRunning(ctx, clk, repo, mediaID, kind, at, nil)
 }
 
-func MarkStepRunningProgress(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time, pct float64) error {
-	return markStepRunning(ctx, repo, mediaID, kind, at, &pct)
+func MarkStepRunningProgress(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time, pct float64) error {
+	return markStepRunning(ctx, clk, repo, mediaID, kind, at, &pct)
 }
 
-func markStepRunning(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time, pct *float64) error {
+func markStepRunning(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time, pct *float64) error {
 	step, err := repo.GetStep(ctx, mediaID, kind)
 	if err != nil {
 		return err
 	}
 	if step == nil {
-		step = domainmedia.NewProcessingStep(mediaID, kind)
+		step = domainmedia.NewProcessingStep(clk, mediaID, kind)
 		step.Status = domainmedia.StepStatusRunning
 		step.QueuedAt = &at
 		step.StartedAt = &at
@@ -118,14 +119,14 @@ func normalizeStepProgress(pct float64) float64 {
 }
 
 // FailStep marks a processing step as failed and records a timing run.
-func FailStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time, errMsg string) error {
+func FailStep(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time, errMsg string) error {
 	step, err := repo.GetStep(ctx, mediaID, kind)
 	if err != nil {
 		return err
 	}
 	created := false
 	if step == nil {
-		step = domainmedia.NewProcessingStep(mediaID, kind)
+		step = domainmedia.NewProcessingStep(clk, mediaID, kind)
 		created = true
 	}
 	if !created && (step.Status == domainmedia.StepStatusCompleted || step.Status == domainmedia.StepStatusFailed) {
@@ -144,7 +145,7 @@ func FailStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uui
 	if step.Attempt < 1 {
 		step.Attempt = 1
 	}
-	run := domainmedia.NewProcessingStepRun(mediaID, kind, step.Attempt, started, at, domainmedia.StepStatusFailed, &msg)
+	run := domainmedia.NewProcessingStepRun(clk, mediaID, kind, step.Attempt, started, at, domainmedia.StepStatusFailed, &msg)
 	if created {
 		if err := repo.SaveStep(ctx, step); err != nil {
 			return err
@@ -156,7 +157,7 @@ func FailStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uui
 }
 
 // stepStartAt picks a started timestamp that is never after `at` (DB check: completed_at >= started_at).
-// Do not use CreatedAt: NewProcessingStep sets it to time.Now(), which can be after a captured `at`.
+// Do not use CreatedAt: NewProcessingStep stamps CreatedAt from the injected clock, which can be after a captured `at`.
 func stepStartAt(step *domainmedia.ProcessingStep, at time.Time) time.Time {
 	started := at
 	if step.StartedAt != nil {
@@ -171,13 +172,13 @@ func stepStartAt(step *domainmedia.ProcessingStep, at time.Time) time.Time {
 }
 
 // SkipStep marks a processing step as skipped (optional work that will not run).
-func SkipStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
+func SkipStep(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
 	step, err := repo.GetStep(ctx, mediaID, kind)
 	if err != nil {
 		return err
 	}
 	if step == nil {
-		step = domainmedia.NewProcessingStep(mediaID, kind)
+		step = domainmedia.NewProcessingStep(clk, mediaID, kind)
 		step.Status = domainmedia.StepStatusSkipped
 		step.Attempt = 1
 		step.Progress = 1
@@ -202,7 +203,7 @@ func SkipStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uui
 
 // EnsurePendingStep creates a step row in pending if missing (placeholder until work starts).
 // Never changes an existing row — safe to call on every media create / ready transition.
-func EnsurePendingStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind) error {
+func EnsurePendingStep(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind) error {
 	step, err := repo.GetStep(ctx, mediaID, kind)
 	if err != nil {
 		return err
@@ -210,21 +211,21 @@ func EnsurePendingStep(ctx context.Context, repo domainmedia.WriteRepository, me
 	if step != nil {
 		return nil
 	}
-	return repo.SaveStep(ctx, domainmedia.NewProcessingStep(mediaID, kind))
+	return repo.SaveStep(ctx, domainmedia.NewProcessingStep(clk, mediaID, kind))
 }
 
 // QueueStep marks a processing step as queued.
-func QueueStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
-	return queueStep(ctx, repo, mediaID, kind, at)
+func QueueStep(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
+	return queueStep(ctx, clk, repo, mediaID, kind, at)
 }
 
-func queueStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
+func queueStep(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
 	step, err := repo.GetStep(ctx, mediaID, kind)
 	if err != nil {
 		return err
 	}
 	if step == nil {
-		step = domainmedia.NewProcessingStep(mediaID, kind)
+		step = domainmedia.NewProcessingStep(clk, mediaID, kind)
 		step.Status = domainmedia.StepStatusQueued
 		step.Attempt = 1 // align with studiojobs NewJob(..., attempt=1)
 		q := at
@@ -254,13 +255,13 @@ func EffectiveStepAttempt(attempt int) int {
 }
 
 // RequeueStep resets a step to queued (render again / reanalyze). Always bumps attempt when the row exists.
-func RequeueStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
+func RequeueStep(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
 	step, err := repo.GetStep(ctx, mediaID, kind)
 	if err != nil {
 		return err
 	}
 	if step == nil {
-		step = domainmedia.NewProcessingStep(mediaID, kind)
+		step = domainmedia.NewProcessingStep(clk, mediaID, kind)
 		step.Status = domainmedia.StepStatusQueued
 		step.Attempt = 1
 		q := at
@@ -283,13 +284,13 @@ func RequeueStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID 
 
 // ActivateStep ensures work is marked active without demoting an in-flight step.
 // queued/running → no-op; pending/completed/failed/… → queued (new attempt).
-func ActivateStep(ctx context.Context, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
+func ActivateStep(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, mediaID uuid.UUID, kind domainmedia.StepKind, at time.Time) error {
 	step, err := repo.GetStep(ctx, mediaID, kind)
 	if err != nil {
 		return err
 	}
 	if step == nil {
-		step = domainmedia.NewProcessingStep(mediaID, kind)
+		step = domainmedia.NewProcessingStep(clk, mediaID, kind)
 		step.Status = domainmedia.StepStatusQueued
 		step.Attempt = 1
 		q := at

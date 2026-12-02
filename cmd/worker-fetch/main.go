@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,6 +14,8 @@ import (
 )
 
 func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+
 	_ = godotenv.Load()
 
 	cfg, err := fetch.LoadConfigFromEnv()
@@ -24,7 +27,7 @@ func main() {
 	defer cancel()
 
 	if err := fetch.Run(ctx, cfg); err != nil {
-		log.Printf("worker-fetch stopped: %v", err)
+		slog.Error("worker-fetch stopped", "err", err)
 		return
 	}
 }

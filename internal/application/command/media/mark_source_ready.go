@@ -3,6 +3,7 @@ package media
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	domainmedia "go-api/internal/domain/media"
@@ -24,13 +25,15 @@ type MarkSourceReadyCommand struct {
 type MarkSourceReadyHandler struct {
 	media  domainmedia.WriteRepository
 	outbox port.OutboxRepository
+	clock  port.Clock
 }
 
 func NewMarkSourceReadyHandler(
 	media domainmedia.WriteRepository,
 	outbox port.OutboxRepository,
+	clock port.Clock,
 ) *MarkSourceReadyHandler {
-	return &MarkSourceReadyHandler{media: media, outbox: outbox}
+	return &MarkSourceReadyHandler{media: media, outbox: outbox, clock: clock}
 }
 
 func (h *MarkSourceReadyHandler) Handle(ctx context.Context, cmd MarkSourceReadyCommand) error {
@@ -42,7 +45,7 @@ func (h *MarkSourceReadyHandler) Handle(ctx context.Context, cmd MarkSourceReady
 		return err
 	}
 	if m == nil {
-		return errors.New("media not found")
+		return fmt.Errorf("load media: %w", domainmedia.ErrNotFound)
 	}
 
 	// Already past ingress: still accept late metadata (fetch title/size after webhook).
@@ -55,6 +58,9 @@ func (h *MarkSourceReadyHandler) Handle(ctx context.Context, cmd MarkSourceReady
 		return errors.New("media is not awaiting source")
 	}
 
+	if err := validateSourceKey(m, cmd.SourceKey); err != nil {
+		return err
+	}
 	key := cmd.SourceKey
 	if key == "" && m.StorageKey != nil {
 		key = *m.StorageKey
@@ -68,10 +74,10 @@ func (h *MarkSourceReadyHandler) Handle(ctx context.Context, cmd MarkSourceReady
 	if cmd.Title != nil && *cmd.Title != "" {
 		m.Title = cmd.Title
 	}
-	m.MarkSourceReady(key)
+	m.MarkSourceReady(h.clock, key)
 
 	now := time.Now().UTC()
-	probeStep := domainmedia.NewProcessingStep(m.ID, domainmedia.StepProbe)
+	probeStep := domainmedia.NewProcessingStep(h.clock, m.ID, domainmedia.StepProbe)
 	probeStep.Status = domainmedia.StepStatusQueued
 	probeStep.QueuedAt = &now
 
@@ -87,7 +93,7 @@ func (h *MarkSourceReadyHandler) Handle(ctx context.Context, cmd MarkSourceReady
 		if !claimed {
 			return errAlreadyClaimed
 		}
-		if err := CompleteStep(txCtx, h.media, m.ID, domainmedia.StepFetch, now); err != nil {
+		if err := CompleteStep(txCtx, h.clock, h.media, m.ID, domainmedia.StepFetch, now); err != nil {
 			return err
 		}
 		if err := h.media.SaveStep(txCtx, probeStep); err != nil {
@@ -101,7 +107,7 @@ func (h *MarkSourceReadyHandler) Handle(ctx context.Context, cmd MarkSourceReady
 			return getErr
 		}
 		if latest == nil {
-			return errors.New("media not found")
+			return fmt.Errorf("reload media: %w", domainmedia.ErrNotFound)
 		}
 		return h.applyLateMetadata(ctx, latest, cmd)
 	}
@@ -121,13 +127,18 @@ func (h *MarkSourceReadyHandler) applyLateMetadata(ctx context.Context, m *domai
 		m.Title = cmd.Title
 		changed = true
 	}
-	if cmd.SourceKey != "" && (m.StorageKey == nil || *m.StorageKey != cmd.SourceKey) {
-		key := cmd.SourceKey
-		m.StorageKey = &key
-		changed = true
+	if cmd.SourceKey != "" {
+		if err := validateSourceKey(m, cmd.SourceKey); err != nil {
+			return err
+		}
+		if m.StorageKey == nil || *m.StorageKey != cmd.SourceKey {
+			key := cmd.SourceKey
+			m.StorageKey = &key
+			changed = true
+		}
 	}
 	now := time.Now().UTC()
-	if err := CompleteStep(ctx, h.media, m.ID, domainmedia.StepFetch, now); err != nil {
+	if err := CompleteStep(ctx, h.clock, h.media, m.ID, domainmedia.StepFetch, now); err != nil {
 		return err
 	}
 	if !changed {

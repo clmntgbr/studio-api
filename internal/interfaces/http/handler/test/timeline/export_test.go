@@ -2,6 +2,7 @@ package timelinetest
 
 import (
 	"errors"
+	domaintimeline "go-api/internal/domain/timeline"
 	"io"
 	"net/http"
 	"testing"
@@ -105,7 +106,7 @@ func TestTimelineHandler_GetExportFCPXML_InvalidMediaID(t *testing.T) {
 }
 
 func TestTimelineHandler_GetExportFCPXML_NotFound(t *testing.T) {
-	exp := &mockGetExport{err: errors.New("timeline not found")}
+	exp := &mockGetExport{err: domaintimeline.ErrNotFound}
 	h := newHandlerFull(nil, nil, nil, nil, nil, exp)
 	app := mount(h, true)
 	req, _ := testutil.JSONRequest(http.MethodGet, "/api/media/"+testutil.TestMediaID.String()+"/timeline/export.fcpxml", nil)

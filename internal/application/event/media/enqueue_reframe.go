@@ -18,10 +18,11 @@ import (
 type EnqueueReframeHandler struct {
 	jobs  port.JobPublisher
 	media domainmedia.WriteRepository
+	clock port.Clock
 }
 
-func NewEnqueueReframeHandler(jobs port.JobPublisher, media domainmedia.WriteRepository) *EnqueueReframeHandler {
-	return &EnqueueReframeHandler{jobs: jobs, media: media}
+func NewEnqueueReframeHandler(jobs port.JobPublisher, media domainmedia.WriteRepository, clock port.Clock) *EnqueueReframeHandler {
+	return &EnqueueReframeHandler{jobs: jobs, media: media, clock: clock}
 }
 
 func (h *EnqueueReframeHandler) Handle(ctx context.Context, payload []byte) error {
@@ -36,7 +37,7 @@ func (h *EnqueueReframeHandler) Handle(ctx context.Context, payload []byte) erro
 	if err != nil {
 		return messaging.NonRetryable(err)
 	}
-	if err := mediacmd.QueueStep(ctx, h.media, mediaID, domainmedia.StepReframe, time.Now().UTC()); err != nil {
+	if err := mediacmd.QueueStep(ctx, h.clock, h.media, mediaID, domainmedia.StepReframe, time.Now().UTC()); err != nil {
 		return messaging.Retryable(err)
 	}
 	if err := h.jobs.PublishReframeJob(ctx, evt.MediaID, evt.ProxyKey, 0, 0); err != nil {

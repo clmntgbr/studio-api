@@ -25,7 +25,11 @@ func (r *userWriteRepository) WithTransaction(ctx context.Context, fn func(ctx c
 }
 
 func (r *userWriteRepository) Save(ctx context.Context, user *domainuser.User) error {
-	return DBWithContext(ctx, r.db).Create(userModelFromDomain(user)).Error
+	err := DBWithContext(ctx, r.db).Create(userModelFromDomain(user)).Error
+	if err != nil && isUniqueViolation(err) {
+		return domainuser.ErrConflict
+	}
+	return err
 }
 
 func (r *userWriteRepository) Update(ctx context.Context, user *domainuser.User) error {

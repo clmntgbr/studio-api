@@ -6,6 +6,7 @@ import (
 
 	domaindetection "go-api/internal/domain/detection"
 	domainmedia "go-api/internal/domain/media"
+	appclock "go-api/internal/infrastructure/clock"
 	domaintimeline "go-api/internal/domain/timeline"
 	eng "go-api/internal/timeline"
 
@@ -23,6 +24,12 @@ func (f *fakeMediaWrite) Save(context.Context, *domainmedia.MediaFile) error   {
 func (f *fakeMediaWrite) Update(context.Context, *domainmedia.MediaFile) error { panic("unused") }
 func (f *fakeMediaWrite) UpdateFromStatuses(context.Context, *domainmedia.MediaFile, []domainmedia.Status) (bool, error) {
 	panic("unused")
+}
+func (f *fakeMediaWrite) GetByIDForOwner(_ context.Context, id, _ uuid.UUID) (*domainmedia.MediaFile, error) {
+	return f.GetByID(context.Background(), id)
+}
+func (f *fakeMediaWrite) GetByIDForUpdate(_ context.Context, id uuid.UUID) (*domainmedia.MediaFile, error) {
+	return f.GetByID(context.Background(), id)
 }
 func (f *fakeMediaWrite) GetByID(_ context.Context, id uuid.UUID) (*domainmedia.MediaFile, error) {
 	if f.file == nil || f.file.ID != id {
@@ -135,7 +142,7 @@ func testMedia(projectID, mediaID uuid.UUID) *domainmedia.MediaFile {
 }
 
 func expectedFingerprint(mediaID uuid.UUID, dets []domaindetection.Detection) string {
-	cfg := domainmedia.DefaultConfiguration(mediaID)
+	cfg := domainmedia.DefaultConfiguration(appclock.RealClock{}, mediaID)
 	in := eng.Input{
 		MediaID:    mediaID,
 		DurationMs: 10_000,
@@ -169,6 +176,7 @@ func TestRebuildHandler_Handle(t *testing.T) {
 			&fakeDetectionRead{},
 			tw,
 			&fakeTimelineRead{},
+			appclock.RealClock{},
 		)
 		tl, _, err := h.Handle(context.Background(), cmd)
 		if err != nil {
@@ -202,6 +210,7 @@ func TestRebuildHandler_Handle(t *testing.T) {
 			&fakeDetectionRead{detections: dets},
 			tw,
 			&fakeTimelineRead{head: head},
+			appclock.RealClock{},
 		)
 		tl, out, err := h.Handle(context.Background(), cmd)
 		if err != nil {
@@ -236,6 +245,7 @@ func TestRebuildHandler_Handle(t *testing.T) {
 			&fakeDetectionRead{},
 			tw,
 			&fakeTimelineRead{head: head},
+			appclock.RealClock{},
 		)
 		tl, _, err := h.Handle(context.Background(), cmd)
 		if err != nil {

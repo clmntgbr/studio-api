@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"time"
 
 	detectioncmd "go-api/internal/application/command/detection"
@@ -12,6 +12,7 @@ import (
 	rendercmd "go-api/internal/application/command/render"
 	transcriptcmd "go-api/internal/application/command/transcript"
 	domainmedia "go-api/internal/domain/media"
+	"go-api/internal/domain/port"
 	"go-api/internal/pipeline"
 	"go-api/internal/studio/envelope"
 	"go-api/internal/studio/topology"
@@ -20,9 +21,12 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
+const defaultResultsMaxRetries = 3
+
 // ResultsConsumer consumes studio.results (q.results) and runs shared post-source orchestration.
 type ResultsConsumer struct {
 	url             string
+	maxRetries      int
 	media           domainmedia.WriteRepository
 	markReady       *mediacmd.MarkSourceReadyHandler
 	markFail        *mediacmd.MarkFetchFailedHandler
@@ -37,10 +41,12 @@ type ResultsConsumer struct {
 	applyScenes     *detectioncmd.ApplyScenesResultHandler
 	applyReframe    *mediacmd.ApplyReframeResultHandler
 	applyRender     *rendercmd.ApplyResultHandler
+	clock           port.Clock
 }
 
 func NewResultsConsumer(
 	rabbitURL string,
+	maxRetries int,
 	media domainmedia.WriteRepository,
 	markReady *mediacmd.MarkSourceReadyHandler,
 	markFail *mediacmd.MarkFetchFailedHandler,
@@ -55,9 +61,14 @@ func NewResultsConsumer(
 	applyScenes *detectioncmd.ApplyScenesResultHandler,
 	applyReframe *mediacmd.ApplyReframeResultHandler,
 	applyRender *rendercmd.ApplyResultHandler,
+	clock port.Clock,
 ) *ResultsConsumer {
+	if maxRetries <= 0 {
+		maxRetries = defaultResultsMaxRetries
+	}
 	return &ResultsConsumer{
 		url:             rabbitURL,
+		maxRetries:      maxRetries,
 		media:           media,
 		markReady:       markReady,
 		markFail:        markFail,
@@ -72,6 +83,7 @@ func NewResultsConsumer(
 		applyScenes:     applyScenes,
 		applyReframe:    applyReframe,
 		applyRender:     applyRender,
+		clock:           clock,
 	}
 }
 
@@ -108,7 +120,7 @@ func (c *ResultsConsumer) Start(ctx context.Context) error {
 		return err
 	}
 
-	log.Println("studio results consumer started (q.results)")
+	slog.Info("studio results consumer started", "queue", "q.results")
 	for {
 		select {
 		case <-ctx.Done():
@@ -118,7 +130,7 @@ func (c *ResultsConsumer) Start(ctx context.Context) error {
 				return fmt.Errorf("results channel closed")
 			}
 			if err := c.handle(ctx, bus, d); err != nil {
-				log.Printf("results handle error: %v", err)
+				slog.Error("results handle error", "err", err)
 			}
 		}
 	}
@@ -127,7 +139,7 @@ func (c *ResultsConsumer) Start(ctx context.Context) error {
 func (c *ResultsConsumer) handle(ctx context.Context, bus *topology.Bus, d amqp.Delivery) error {
 	msg, err := envelope.Parse(d.Body)
 	if err != nil {
-		log.Printf("poison results envelope: %v", err)
+		slog.Error("poison results envelope", "err", err)
 		return bus.Nack(d)
 	}
 
@@ -167,8 +179,9 @@ func (c *ResultsConsumer) handle(ctx context.Context, bus *topology.Bus, d amqp.
 		return bus.Ack(d)
 	}
 	if handleErr != nil {
-		log.Printf("results handling failed type=%s: %v", msg.Type, handleErr)
-		return bus.Nack(d)
+		slog.Error("results handling failed", "type", msg.Type, "err", handleErr)
+		// Retry topology: q.results.retry (TTL) dead-letters back to q.results via studio.retry / retry.results.
+		return c.handleFailure(ctx, bus, d, handleErr)
 	}
 	return bus.Ack(d)
 }
@@ -656,7 +669,7 @@ func (c *ResultsConsumer) onRenderSucceeded(ctx context.Context, msg *envelope.M
 }
 
 func (c *ResultsConsumer) onRenderFailed(ctx context.Context, msg *envelope.Message) error {
-	log.Printf("render failed correlationId=%s", msg.CorrelationID)
+	slog.Warn("render failed", "correlation_id", msg.CorrelationID)
 	if c.applyRender == nil {
 		return nil
 	}
@@ -675,7 +688,7 @@ func (c *ResultsConsumer) onRenderFailed(ctx context.Context, msg *envelope.Mess
 }
 
 func (c *ResultsConsumer) onStepFailed(ctx context.Context, msg *envelope.Message) error {
-	log.Printf("pipeline step failed type=%s correlationId=%s", msg.Type, msg.CorrelationID)
+	slog.Warn("pipeline step failed", "type", msg.Type, "correlation_id", msg.CorrelationID)
 	if c.media == nil {
 		return nil
 	}
@@ -694,7 +707,7 @@ func (c *ResultsConsumer) onStepFailed(ctx context.Context, msg *envelope.Messag
 	}
 	hCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	return mediacmd.FailStep(hCtx, c.media, mediaID, kind, time.Now().UTC(), errMsg)
+	return mediacmd.FailStep(hCtx, c.clock, c.media, mediaID, kind, time.Now().UTC(), errMsg)
 }
 
 func failedResultStepKind(msgType string) (domainmedia.StepKind, bool) {

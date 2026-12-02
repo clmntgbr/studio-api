@@ -2,6 +2,7 @@ package timelinetest
 
 import (
 	"errors"
+	domaintimeline "go-api/internal/domain/timeline"
 	"io"
 	"net/http"
 	"testing"
@@ -92,7 +93,7 @@ func TestTimelineHandler_GetSubtitlesASS_InvalidStyleID(t *testing.T) {
 }
 
 func TestTimelineHandler_GetSubtitlesASS_NotFound(t *testing.T) {
-	subs := &mockGetSubtitles{err: errors.New("timeline not found")}
+	subs := &mockGetSubtitles{err: domaintimeline.ErrNotFound}
 	h := newHandlerFull(nil, nil, nil, nil, subs, nil)
 	app := mount(h, true)
 	req, _ := testutil.JSONRequest(http.MethodGet, "/api/media/"+testutil.TestMediaID.String()+"/timeline/subtitles.ass", nil)

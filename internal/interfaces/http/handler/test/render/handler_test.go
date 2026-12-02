@@ -2,6 +2,9 @@ package rendertest
 
 import (
 	"errors"
+	domainrender "go-api/internal/domain/render"
+	"go-api/internal/interfaces/http/handler"
+	domaintimeline "go-api/internal/domain/timeline"
 	"io"
 	"net/http"
 	"strings"
@@ -10,6 +13,8 @@ import (
 	queryrender "go-api/internal/application/query/render"
 	"go-api/internal/domain/port"
 	"go-api/internal/interfaces/http/testutil"
+
+	"github.com/google/uuid"
 )
 
 func TestRenderHandler_Create_Success(t *testing.T) {
@@ -152,7 +157,7 @@ func TestRenderHandler_Create_DraftTimeline_OK(t *testing.T) {
 }
 
 func TestRenderHandler_Create_NotFound(t *testing.T) {
-	create := &mockCreate{err: errors.New("timeline not found")}
+	create := &mockCreate{err: domaintimeline.ErrNotFound}
 	app := mount(create, nil, nil, nil, nil, true)
 	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/"+testutil.TestMediaID.String()+"/renders", map[string]any{
 		"presetId": testPresetID.String(),
@@ -254,6 +259,60 @@ func TestRenderHandler_Create_Batch_HandlerError(t *testing.T) {
 	// Force batch path with includeMaster=false explicitly set above → useBatch true.
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
+	}
+}
+
+func TestRenderHandler_Create_Batch_TooManyClipIDs(t *testing.T) {
+	app := mount(nil, nil, nil, nil, nil, true, &mockCreateBatch{})
+	clipIDs := make([]string, 51)
+	for i := range clipIDs {
+		clipIDs[i] = uuid.New().String()
+	}
+	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/"+testutil.TestMediaID.String()+"/renders", map[string]any{
+		"presetId":      testPresetID.String(),
+		"includeMaster": false,
+		"clipIds":       clipIDs,
+	})
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status=%d", resp.StatusCode)
+	}
+}
+
+func TestRenderHandler_Create_Batch_FailedClipIdsInResponse(t *testing.T) {
+	failID := testutil.TestOverrideID.String()
+	batch := &mockCreateBatch{
+		out: &domainrender.Batch{
+			ID:            uuid.New(),
+			MediaFileID:   testutil.TestMediaID,
+			Status:        domainrender.StatusQueued,
+			FailedClipIDs: []uuid.UUID{testutil.TestOverrideID},
+			Outputs:       []domainrender.Render{{ID: uuid.New(), BatchID: uuid.New(), MediaFileID: testutil.TestMediaID}},
+		},
+	}
+	app := mount(nil, nil, nil, nil, nil, true, batch)
+	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/"+testutil.TestMediaID.String()+"/renders", map[string]any{
+		"presetId":      testPresetID.String(),
+		"includeMaster": false,
+		"clipIds":       []string{failID, uuid.New().String()},
+	})
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("status=%d", resp.StatusCode)
+	}
+	var body map[string]any
+	testutil.DecodeJSON(t, resp, &body)
+	raw, ok := body["failedClipIds"].([]any)
+	if !ok || len(raw) != 1 || raw[0] != failID {
+		t.Fatalf("failedClipIds=%v", body["failedClipIds"])
 	}
 }
 
@@ -367,8 +426,24 @@ func TestRenderHandler_GetByID_InvalidID(t *testing.T) {
 }
 
 func TestRenderHandler_GetByID_NotFound(t *testing.T) {
-	get := &mockGet{err: errors.New("render not found")}
+	get := &mockGet{err: domainrender.ErrNotFound}
 	app := mount(nil, nil, get, nil, nil, true)
+	req, _ := testutil.JSONRequest(http.MethodGet, "/api/renders/"+testRenderID.String(), nil)
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status=%d", resp.StatusCode)
+	}
+}
+
+func TestRenderHandler_GetByID_WrongOwner_NotFound(t *testing.T) {
+	get := &mockGet{out: sampleRender()}
+	app := testutil.NewTestApp()
+	h := handler.NewRenderHandler(&mockCreate{}, &mockCreateBatch{}, &mockCancel{}, get, &mockList{}, &mockDownload{})
+	app.Get("/api/renders/:id", testutil.WithUserWithoutProject(testutil.TestOtherUserID), h.GetByID)
 	req, _ := testutil.JSONRequest(http.MethodGet, "/api/renders/"+testRenderID.String(), nil)
 	resp, err := app.Test(req)
 	if err != nil {
@@ -435,7 +510,7 @@ func TestRenderHandler_Cancel_InvalidID(t *testing.T) {
 }
 
 func TestRenderHandler_Cancel_NotFound(t *testing.T) {
-	cancel := &mockCancel{err: errors.New("render not found")}
+	cancel := &mockCancel{err: domainrender.ErrNotFound}
 	app := mount(nil, cancel, nil, nil, nil, true)
 	req, _ := testutil.JSONRequest(http.MethodPost, "/api/renders/"+testRenderID.String()+"/cancel", nil)
 	resp, err := app.Test(req)
@@ -508,7 +583,7 @@ func TestRenderHandler_Download_InvalidID(t *testing.T) {
 }
 
 func TestRenderHandler_Download_NotFound(t *testing.T) {
-	download := &mockDownload{err: errors.New("render not found")}
+	download := &mockDownload{err: domainrender.ErrNotFound}
 	app := mount(nil, nil, nil, nil, download, true)
 	req, _ := testutil.JSONRequest(http.MethodGet, "/api/renders/"+testRenderID.String()+"/download", nil)
 	resp, err := app.Test(req)

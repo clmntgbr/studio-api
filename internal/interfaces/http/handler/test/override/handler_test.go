@@ -2,6 +2,8 @@ package overridetest
 
 import (
 	"errors"
+	domaindetection "go-api/internal/domain/detection"
+	domainmedia "go-api/internal/domain/media"
 	"net/http"
 	"testing"
 
@@ -73,7 +75,7 @@ func TestOverrideHandler_Create_InvalidInput(t *testing.T) {
 }
 
 func TestOverrideHandler_Create_NotFound(t *testing.T) {
-	create := &mockCreate{err: errors.New("media not found")}
+	create := &mockCreate{err: domainmedia.ErrNotFound}
 	app := mount(create, nil, true)
 	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/"+testutil.TestMediaID.String()+"/overrides", validBody())
 	resp, err := app.Test(req)
@@ -158,7 +160,7 @@ func TestOverrideHandler_Delete_InvalidID(t *testing.T) {
 }
 
 func TestOverrideHandler_Delete_NotFound(t *testing.T) {
-	del := &mockDelete{err: errors.New("override not found")}
+	del := &mockDelete{err: domaindetection.ErrNotFound}
 	app := mount(nil, del, true)
 	req, _ := testutil.JSONRequest(http.MethodDelete, "/api/overrides/"+testutil.TestOverrideID.String(), nil)
 	resp, err := app.Test(req)

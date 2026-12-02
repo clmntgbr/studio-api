@@ -10,6 +10,7 @@ import (
 
 type MediaFileModel struct {
 	ID               uuid.UUID `gorm:"column:id;primaryKey"`
+	OwnerUserID      uuid.UUID `gorm:"column:owner_user_id"`
 	Position         int       `gorm:"column:position"`
 	SourceKind       string    `gorm:"column:source_kind"`
 	SourceURL        *string   `gorm:"column:source_url"`
@@ -225,6 +226,7 @@ func (LLMArtifactModel) TableName() string { return "llm_artifact" }
 
 type SubtitleStyleModel struct {
 	ID             uuid.UUID    `gorm:"column:id;primaryKey"`
+	OwnerUserID    uuid.UUID    `gorm:"column:owner_user_id"`
 	Name           string       `gorm:"column:name"`
 	FontFamily     *string      `gorm:"column:font_family"`
 	FontSize       *int         `gorm:"column:font_size"`

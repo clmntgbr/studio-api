@@ -11,6 +11,7 @@ import (
 )
 
 type PresignPartsCommand struct {
+	OwnerUserID uuid.UUID
 	MediaID     uuid.UUID
 	UploadID    string
 	PartNumbers []int32
@@ -35,12 +36,12 @@ func (h *PresignPartsHandler) Handle(ctx context.Context, cmd PresignPartsComman
 	if cmd.UploadID == "" || len(cmd.PartNumbers) == 0 {
 		return nil, errors.New("uploadId and partNumbers are required")
 	}
-	m, err := h.media.GetByID(ctx, cmd.MediaID)
+	m, err := RequireOwned(ctx, h.media, cmd.MediaID, cmd.OwnerUserID)
 	if err != nil {
 		return nil, err
 	}
-	if m == nil || m.StorageKey == nil {
-		return nil, errors.New("media not found")
+	if m.StorageKey == nil {
+		return nil, domainmedia.ErrNotFound
 	}
 	if !m.IsUploading() {
 		return nil, errors.New("media is not awaiting upload")

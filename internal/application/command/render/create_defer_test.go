@@ -8,6 +8,7 @@ import (
 	domainmedia "go-api/internal/domain/media"
 	domainpreset "go-api/internal/domain/outputpreset"
 	"go-api/internal/domain/port"
+	appclock "go-api/internal/infrastructure/clock"
 	domainrender "go-api/internal/domain/render"
 	domaintimeline "go-api/internal/domain/timeline"
 
@@ -102,6 +103,12 @@ func (f *fakeMediaWrite) Update(context.Context, *domainmedia.MediaFile) error {
 func (f *fakeMediaWrite) UpdateFromStatuses(context.Context, *domainmedia.MediaFile, []domainmedia.Status) (bool, error) {
 	panic("unused")
 }
+func (f *fakeMediaWrite) GetByIDForOwner(_ context.Context, id, _ uuid.UUID) (*domainmedia.MediaFile, error) {
+	return f.GetByID(context.Background(), id)
+}
+func (f *fakeMediaWrite) GetByIDForUpdate(_ context.Context, id uuid.UUID) (*domainmedia.MediaFile, error) {
+	return f.GetByID(context.Background(), id)
+}
 func (f *fakeMediaWrite) GetByID(_ context.Context, id uuid.UUID) (*domainmedia.MediaFile, error) {
 	if id != f.mediaID {
 		return nil, nil
@@ -154,7 +161,7 @@ func (f *fakeMediaWrite) GetStep(context.Context, uuid.UUID, domainmedia.StepKin
 	return nil, nil
 }
 func (f *fakeMediaWrite) SaveStepRun(context.Context, *domainmedia.ProcessingStepRun) error {
-	panic("unused")
+	return nil
 }
 
 type reframeCall struct {
@@ -212,7 +219,7 @@ func TestCreateHandler_defersWhenCropMissing_faceTrack(t *testing.T) {
 	media := &fakeMediaWrite{mediaID: mediaID, source: "sources/vid.mp4", proxyKey: "proxies/vid.mp4"}
 	jobs := &fakeJobs{}
 
-	h := NewCreateHandler(renders, timelines, presets, media, nil, jobs, nil, nil, "")
+	h := NewCreateHandler(renders, timelines, presets, media, nil, jobs, nil, nil, "", appclock.RealClock{})
 	got, err := h.Handle(ctx, CreateCommand{MediaID: mediaID, PresetID: presetID, Kind: string(domainrender.KindMaster)})
 	if err != nil {
 		t.Fatalf("Handle: %v", err)

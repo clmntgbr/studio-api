@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"net"
+	"strings"
 	"testing"
 )
 
@@ -17,6 +18,9 @@ func TestValidatePublicHTTPURL_RejectsPrivateAndBadSchemes(t *testing.T) {
 		{name: "file scheme", url: "file:///etc/passwd", wantErr: true},
 		{name: "ftp scheme", url: "ftp://example.com/a", wantErr: true},
 		{name: "missing host", url: "https:///path", wantErr: true},
+		{name: "empty url", url: "", wantErr: true},
+		{name: "metadata hostname", url: "http://169.254.169.254/latest/meta-data/", wantErr: true},
+		{name: "too long", url: "https://example.com/" + strings.Repeat("a", 2040), wantErr: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

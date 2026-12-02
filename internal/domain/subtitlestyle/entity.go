@@ -4,12 +4,15 @@ import (
 	"encoding/json"
 	"time"
 
+	"go-api/internal/domain/port"
+
 	"github.com/google/uuid"
 )
 
 // Style is a reusable karaoke subtitle look.
 type Style struct {
 	ID             uuid.UUID
+	OwnerUserID    uuid.UUID
 	Name           string
 	FontFamily     *string
 	FontSize       *int
@@ -24,12 +27,13 @@ type Style struct {
 	CreatedAt      time.Time
 }
 
-func New(name string) *Style {
+func New(clk port.Clock, ownerUserID uuid.UUID, name string) *Style {
 	return &Style{
-		ID:        uuid.New(),
-		Name:      name,
-		Uppercase: true,
-		Settings:  json.RawMessage(`{}`),
-		CreatedAt: time.Now().UTC(),
+		ID:          uuid.New(),
+		OwnerUserID: ownerUserID,
+		Name:        name,
+		Uppercase:   true,
+		Settings:    json.RawMessage(`{}`),
+		CreatedAt:   clk.Now().UTC(),
 	}
 }

@@ -2,15 +2,17 @@ package timeline
 
 import (
 	"context"
-	"errors"
 
+	mediacmd "go-api/internal/application/command/media"
+	domainmedia "go-api/internal/domain/media"
 	domaintimeline "go-api/internal/domain/timeline"
 
 	"github.com/google/uuid"
 )
 
 type GetTimelineQuery struct {
-	MediaID uuid.UUID
+	OwnerUserID uuid.UUID
+	MediaID     uuid.UUID
 }
 
 type TimelineView struct {
@@ -20,20 +22,24 @@ type TimelineView struct {
 }
 
 type GetTimelineHandler struct {
-	repo domaintimeline.ReadRepository
+	repo  domaintimeline.ReadRepository
+	media domainmedia.WriteRepository
 }
 
-func NewGetTimelineHandler(repo domaintimeline.ReadRepository) *GetTimelineHandler {
-	return &GetTimelineHandler{repo: repo}
+func NewGetTimelineHandler(repo domaintimeline.ReadRepository, media domainmedia.WriteRepository) *GetTimelineHandler {
+	return &GetTimelineHandler{repo: repo, media: media}
 }
 
 func (h *GetTimelineHandler) Handle(ctx context.Context, q GetTimelineQuery) (*TimelineView, error) {
+	if _, err := mediacmd.RequireOwned(ctx, h.media, q.MediaID, q.OwnerUserID); err != nil {
+		return nil, err
+	}
 	t, err := h.repo.FindHeadByMedia(ctx, q.MediaID)
 	if err != nil {
 		return nil, err
 	}
 	if t == nil {
-		return nil, errors.New("timeline not found")
+		return nil, domaintimeline.ErrNotFound
 	}
 	segments, err := h.repo.ListSegments(ctx, t.ID)
 	if err != nil {

@@ -23,6 +23,7 @@ func NewSubtitleStyleReadRepository(db *gorm.DB) domainstyle.ReadRepository {
 
 type subtitleStyleScan struct {
 	ID             uuid.UUID    `gorm:"column:id"`
+	OwnerUserID    uuid.UUID    `gorm:"column:owner_user_id"`
 	Name           string       `gorm:"column:name"`
 	FontFamily     *string      `gorm:"column:font_family"`
 	FontSize       *int         `gorm:"column:font_size"`
@@ -37,9 +38,9 @@ type subtitleStyleScan struct {
 	CreatedAt      time.Time    `gorm:"column:created_at"`
 }
 
-func (r *subtitleStyleReadRepository) FindByID(ctx context.Context, id uuid.UUID) (*domainstyle.Style, error) {
+func (r *subtitleStyleReadRepository) FindByID(ctx context.Context, id, ownerUserID uuid.UUID) (*domainstyle.Style, error) {
 	var row subtitleStyleScan
-	err := r.db.WithContext(ctx).Table("subtitle_style").Where("id = ?", id).Take(&row).Error
+	err := r.db.WithContext(ctx).Table("subtitle_style").Where("id = ? AND owner_user_id = ?", id, ownerUserID).Take(&row).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
@@ -50,8 +51,8 @@ func (r *subtitleStyleReadRepository) FindByID(ctx context.Context, id uuid.UUID
 	return &s, nil
 }
 
-func (r *subtitleStyleReadRepository) List(ctx context.Context) ([]domainstyle.Style, error) {
-	q := r.db.WithContext(ctx).Table("subtitle_style").Order("created_at ASC")
+func (r *subtitleStyleReadRepository) List(ctx context.Context, ownerUserID uuid.UUID) ([]domainstyle.Style, error) {
+	q := r.db.WithContext(ctx).Table("subtitle_style").Where("owner_user_id = ?", ownerUserID).Order("created_at ASC")
 	var rows []subtitleStyleScan
 	if err := q.Find(&rows).Error; err != nil {
 		return nil, err
@@ -75,6 +76,7 @@ func styleFromScan(row subtitleStyleScan) domainstyle.Style {
 	}
 	return domainstyle.Style{
 		ID:             row.ID,
+		OwnerUserID:    row.OwnerUserID,
 		Name:           row.Name,
 		FontFamily:     row.FontFamily,
 		FontSize:       row.FontSize,

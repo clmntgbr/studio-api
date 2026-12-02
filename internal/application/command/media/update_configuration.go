@@ -7,12 +7,14 @@ import (
 	"time"
 
 	domainmedia "go-api/internal/domain/media"
+	"go-api/internal/domain/port"
 	"go-api/internal/mastersplit"
 
 	"github.com/google/uuid"
 )
 
 type UpdateConfigurationCommand struct {
+	OwnerUserID          uuid.UUID
 	MediaID              uuid.UUID
 	SilenceEnabled       *bool
 	ThresholdMode        *string
@@ -36,19 +38,17 @@ type UpdateConfigurationCommand struct {
 
 type UpdateConfigurationHandler struct {
 	media domainmedia.WriteRepository
+	clock port.Clock
 }
 
-func NewUpdateConfigurationHandler(media domainmedia.WriteRepository) *UpdateConfigurationHandler {
-	return &UpdateConfigurationHandler{media: media}
+func NewUpdateConfigurationHandler(media domainmedia.WriteRepository, clock port.Clock) *UpdateConfigurationHandler {
+	return &UpdateConfigurationHandler{media: media, clock: clock}
 }
 
 func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfigurationCommand) (*domainmedia.Configuration, error) {
-	m, err := h.media.GetByID(ctx, cmd.MediaID)
+	m, err := RequireOwned(ctx, h.media, cmd.MediaID, cmd.OwnerUserID)
 	if err != nil {
 		return nil, err
-	}
-	if m == nil {
-		return nil, errors.New("media not found")
 	}
 
 	silenceTouch := cmd.SilenceEnabled != nil ||
@@ -81,7 +81,7 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 		return nil, err
 	}
 	if cfg == nil {
-		cfg = domainmedia.DefaultConfiguration(cmd.MediaID)
+		cfg = domainmedia.DefaultConfiguration(h.clock, cmd.MediaID)
 		if err := h.media.SaveConfiguration(ctx, cfg); err != nil {
 			return nil, errors.New("failed to create configuration")
 		}

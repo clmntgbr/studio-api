@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"strings"
 
 	cmdmedia "go-api/internal/application/command/media"
@@ -8,6 +9,7 @@ import (
 	"go-api/internal/domain/paginate"
 	"go-api/internal/domain/port"
 	httpctx "go-api/internal/interfaces/http/context"
+	"go-api/internal/interfaces/http/httperr"
 	"go-api/internal/interfaces/http/presenter"
 	"go-api/internal/interfaces/http/validation"
 	"go-api/internal/pipeline"
@@ -83,7 +85,8 @@ type fromURLBody struct {
 }
 
 func (h *MediaHandler) InitiateUpload(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	var body initiateUploadBody
@@ -94,19 +97,24 @@ func (h *MediaHandler) InitiateUpload(c fiber.Ctx) error {
 		body.PartCount = 1
 	}
 	result, err := h.initiateHandler.Handle(c.Context(), cmdmedia.InitiateUploadCommand{
-		Filename:  body.Filename,
-		MimeType:  body.MimeType,
-		SizeBytes: body.SizeBytes,
-		PartCount: body.PartCount,
+		OwnerUserID: user.ID,
+		Filename:    body.Filename,
+		MimeType:    body.MimeType,
+		SizeBytes:   body.SizeBytes,
+		PartCount:   body.PartCount,
 	})
 	if err != nil {
+		if errors.Is(err, cmdmedia.ErrInvalidUploadExtension) {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid file extension"})
+		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to initiate upload"})
 	}
 	return c.Status(fiber.StatusCreated).JSON(presenter.NewInitiateUploadResponse(result))
 }
 
 func (h *MediaHandler) PresignParts(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	mediaID, err := uuid.Parse(c.Params("id"))
@@ -118,12 +126,13 @@ func (h *MediaHandler) PresignParts(c fiber.Ctx) error {
 		return err
 	}
 	parts, err := h.presignHandler.Handle(c.Context(), cmdmedia.PresignPartsCommand{
+		OwnerUserID: user.ID,
 		MediaID:     mediaID,
 		UploadID:    body.UploadID,
 		PartNumbers: body.PartNumbers,
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if httperr.IsNotFound(err) {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Media not found"})
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to presign parts"})
@@ -132,7 +141,8 @@ func (h *MediaHandler) PresignParts(c fiber.Ctx) error {
 }
 
 func (h *MediaHandler) CompleteUpload(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	mediaID, err := uuid.Parse(c.Params("id"))
@@ -148,12 +158,13 @@ func (h *MediaHandler) CompleteUpload(c fiber.Ctx) error {
 		parts = append(parts, port.CompletedUploadPart{PartNumber: p.PartNumber, ETag: p.ETag})
 	}
 	m, err := h.completeHandler.Handle(c.Context(), cmdmedia.CompleteUploadCommand{
-		MediaID:  mediaID,
-		UploadID: body.UploadID,
-		Parts:    parts,
+		OwnerUserID: user.ID,
+		MediaID:     mediaID,
+		UploadID:    body.UploadID,
+		Parts:       parts,
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if httperr.IsNotFound(err) {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Media not found"})
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to complete upload"})
@@ -162,7 +173,8 @@ func (h *MediaHandler) CompleteUpload(c fiber.Ctx) error {
 }
 
 func (h *MediaHandler) FromURL(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	var body fromURLBody
@@ -173,7 +185,8 @@ func (h *MediaHandler) FromURL(c fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid or blocked url"})
 	}
 	m, err := h.fromURLHandler.Handle(c.Context(), cmdmedia.FromURLCommand{
-		URL: body.URL,
+		OwnerUserID: user.ID,
+		URL:         body.URL,
 	})
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to create media from url"})
@@ -182,7 +195,8 @@ func (h *MediaHandler) FromURL(c fiber.Ctx) error {
 }
 
 func (h *MediaHandler) List(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	var listQuery paginate.PaginateQuery
@@ -201,7 +215,8 @@ func (h *MediaHandler) List(c fiber.Ctx) error {
 		listQuery.OrderBy = paginate.OrderByDesc
 	}
 	views, total, err := h.listHandler.Handle(c.Context(), querymedia.ListMediaQuery{
-		Query: listQuery,
+		OwnerUserID: user.ID,
+		Query:       listQuery,
 	})
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to list media"})
@@ -214,16 +229,17 @@ func (h *MediaHandler) List(c fiber.Ctx) error {
 }
 
 func (h *MediaHandler) GetByID(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid media id"})
 	}
-	view, err := h.getHandler.Handle(c.Context(), querymedia.GetMediaQuery{ID: id})
+	view, err := h.getHandler.Handle(c.Context(), querymedia.GetMediaQuery{ID: id, OwnerUserID: user.ID})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if httperr.IsNotFound(err) {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Media not found"})
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to get media"})
@@ -232,15 +248,16 @@ func (h *MediaHandler) GetByID(c fiber.Ctx) error {
 }
 
 func (h *MediaHandler) Delete(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid media id"})
 	}
-	if err := h.deleteHandler.Handle(c.Context(), cmdmedia.DeleteMediaCommand{ID: id}); err != nil {
-		if strings.Contains(err.Error(), "not found") {
+	if err := h.deleteHandler.Handle(c.Context(), cmdmedia.DeleteMediaCommand{ID: id, OwnerUserID: user.ID}); err != nil {
+		if httperr.IsNotFound(err) {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Media not found"})
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to delete media"})
@@ -274,14 +291,15 @@ type reanalyzeBody struct {
 }
 
 func (h *MediaHandler) ListSteps(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid media id"})
 	}
-	out, err := h.listStepRunsHandler.Handle(c.Context(), querymedia.ListStepRunsQuery{MediaID: id})
+	out, err := h.listStepRunsHandler.Handle(c.Context(), querymedia.ListStepRunsQuery{MediaID: id, OwnerUserID: user.ID})
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to list media steps"})
 	}
@@ -289,16 +307,17 @@ func (h *MediaHandler) ListSteps(c fiber.Ctx) error {
 }
 
 func (h *MediaHandler) GetConfiguration(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid media id"})
 	}
-	cfg, err := h.getConfigHandler.Handle(c.Context(), querymedia.GetConfigurationQuery{MediaID: id})
+	cfg, err := h.getConfigHandler.Handle(c.Context(), querymedia.GetConfigurationQuery{MediaID: id, OwnerUserID: user.ID})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if httperr.IsNotFound(err) {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Configuration not found"})
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to get configuration"})
@@ -307,7 +326,8 @@ func (h *MediaHandler) GetConfiguration(c fiber.Ctx) error {
 }
 
 func (h *MediaHandler) UpdateConfiguration(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	id, err := uuid.Parse(c.Params("id"))
@@ -345,6 +365,7 @@ func (h *MediaHandler) UpdateConfiguration(c fiber.Ctx) error {
 		}
 	}
 	cfg, err := h.updateConfigHandler.Handle(c.Context(), cmdmedia.UpdateConfigurationCommand{
+		OwnerUserID:          user.ID,
 		MediaID:              id,
 		SilenceEnabled:       body.SilenceEnabled,
 		ThresholdMode:        body.ThresholdMode,
@@ -366,7 +387,7 @@ func (h *MediaHandler) UpdateConfiguration(c fiber.Ctx) error {
 		ClearSubtitleStyleID: clearStyle,
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if httperr.IsNotFound(err) {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Media not found"})
 		}
 		if strings.Contains(err.Error(), "media is not ready") || strings.Contains(err.Error(), "media is not editable") {
@@ -381,7 +402,8 @@ func (h *MediaHandler) UpdateConfiguration(c fiber.Ctx) error {
 }
 
 func (h *MediaHandler) Reanalyze(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	id, err := uuid.Parse(c.Params("id"))
@@ -395,10 +417,11 @@ func (h *MediaHandler) Reanalyze(c fiber.Ctx) error {
 		}
 	}
 	if err := h.reanalyzeHandler.Handle(c.Context(), cmdmedia.ReanalyzeCommand{
-		MediaID: id,
-		Steps:   body.Steps,
+		OwnerUserID: user.ID,
+		MediaID:     id,
+		Steps:       body.Steps,
 	}); err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if httperr.IsNotFound(err) {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Media not found"})
 		}
 		if strings.Contains(err.Error(), "media is not editable") || strings.Contains(err.Error(), "media is not ready") {

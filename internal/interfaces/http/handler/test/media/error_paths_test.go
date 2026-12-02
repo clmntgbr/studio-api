@@ -2,6 +2,7 @@ package mediatest
 
 import (
 	"errors"
+	domainmedia "go-api/internal/domain/media"
 	"net/http"
 	"testing"
 
@@ -112,7 +113,7 @@ func TestMediaHandler_PresignParts_InvalidBody(t *testing.T) {
 }
 
 func TestMediaHandler_PresignParts_NotFound(t *testing.T) {
-	presign := &mockPresign{err: errors.New("media not found")}
+	presign := &mockPresign{err: domainmedia.ErrNotFound}
 	h := newHandler(nil, presign, nil, nil, nil, nil, nil)
 	app := mount(h, true)
 	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/"+testutil.TestMediaID.String()+"/uploads/parts", map[string]any{
@@ -192,7 +193,7 @@ func TestMediaHandler_CompleteUpload_InvalidBody(t *testing.T) {
 }
 
 func TestMediaHandler_CompleteUpload_NotFound(t *testing.T) {
-	complete := &mockComplete{err: errors.New("media not found")}
+	complete := &mockComplete{err: domainmedia.ErrNotFound}
 	h := newHandler(nil, nil, complete, nil, nil, nil, nil)
 	app := mount(h, true)
 	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/"+testutil.TestMediaID.String()+"/uploads/complete", map[string]any{
@@ -390,7 +391,7 @@ func TestMediaHandler_Delete_InvalidMediaID(t *testing.T) {
 }
 
 func TestMediaHandler_Delete_NotFound(t *testing.T) {
-	del := &mockDelete{err: errors.New("media not found")}
+	del := &mockDelete{err: domainmedia.ErrNotFound}
 	h := newHandler(nil, nil, nil, nil, del, nil, nil)
 	app := mount(h, true)
 	req, _ := testutil.JSONRequest(http.MethodDelete, "/api/media/"+testutil.TestMediaID.String(), nil)

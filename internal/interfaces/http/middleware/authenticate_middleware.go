@@ -1,31 +1,35 @@
 package middleware
 
 import (
+	"errors"
 	"strings"
 
 	authcmd "go-api/internal/application/command/auth"
-	identitycmd "go-api/internal/application/command/identity"
 	usercmd "go-api/internal/application/command/user"
+	domainuser "go-api/internal/domain/user"
 	httpctx "go-api/internal/interfaces/http/context"
 
 	"github.com/gofiber/fiber/v3"
 )
 
 type AuthenticateMiddleware struct {
-	validateTokenHandler *authcmd.ValidateTokenHandler
-	fetchUserHandler     *identitycmd.FetchUserHandler
-	createUserHandler    *usercmd.CreateUserHandler
+	validateTokenHandler        authenticateValidateTokenHandler
+	fetchUserHandler            authenticateFetchUserHandler
+	createUserHandler           authenticateCreateUserHandler
+	getUserByExternalIDHandler authenticateGetUserByExternalIDHandler
 }
 
 func NewAuthenticateMiddleware(
-	validateTokenHandler *authcmd.ValidateTokenHandler,
-	fetchUserHandler *identitycmd.FetchUserHandler,
-	createUserHandler *usercmd.CreateUserHandler,
+	validateTokenHandler authenticateValidateTokenHandler,
+	fetchUserHandler authenticateFetchUserHandler,
+	createUserHandler authenticateCreateUserHandler,
+	getUserByExternalIDHandler authenticateGetUserByExternalIDHandler,
 ) *AuthenticateMiddleware {
 	return &AuthenticateMiddleware{
-		validateTokenHandler: validateTokenHandler,
-		fetchUserHandler:     fetchUserHandler,
-		createUserHandler:    createUserHandler,
+		validateTokenHandler:        validateTokenHandler,
+		fetchUserHandler:            fetchUserHandler,
+		createUserHandler:           createUserHandler,
+		getUserByExternalIDHandler: getUserByExternalIDHandler,
 	}
 }
 
@@ -75,8 +79,8 @@ func (m *AuthenticateMiddleware) Protected() fiber.Handler {
 
 			clerkUser, err := m.fetchUserHandler.Handle(c.Context(), clerkID)
 			if err != nil {
-				return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-					"message": "Failed to get user",
+				return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{
+					"message": "Service unavailable",
 				})
 			}
 
@@ -88,9 +92,18 @@ func (m *AuthenticateMiddleware) Protected() fiber.Handler {
 				Banned:    clerkUser.Banned,
 			})
 			if err != nil {
-				return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-					"message": "Failed to create user",
-				})
+				if errors.Is(err, domainuser.ErrConflict) {
+					user, err = m.getUserByExternalIDHandler.Handle(c.Context(), clerkID)
+					if err != nil || user == nil {
+						return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{
+							"message": "Service unavailable",
+						})
+					}
+				} else {
+					return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{
+						"message": "Service unavailable",
+					})
+				}
 			}
 
 			output.User = user

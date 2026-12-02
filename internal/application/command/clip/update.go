@@ -12,6 +12,7 @@ import (
 )
 
 type UpdateCommand struct {
+	OwnerUserID   uuid.UUID
 	ClipID        uuid.UUID
 	Selected      *bool
 	SourceStartMs *int64
@@ -36,20 +37,14 @@ func NewUpdateHandler(
 }
 
 func (h *UpdateHandler) Handle(ctx context.Context, cmd UpdateCommand) (*domainclip.Clip, error) {
-	c, err := h.read.FindByID(ctx, cmd.ClipID)
+	c, err := RequireClipOwned(ctx, h.read, h.media, cmd.ClipID, cmd.OwnerUserID)
 	if err != nil {
 		return nil, err
 	}
-	if c == nil {
-		return nil, errors.New("clip not found")
-	}
 	if h.media != nil {
-		m, err := h.media.GetByID(ctx, c.MediaFileID)
+		m, err := mediacmd.RequireOwned(ctx, h.media, c.MediaFileID, cmd.OwnerUserID)
 		if err != nil {
 			return nil, err
-		}
-		if m == nil {
-			return nil, errors.New("media not found")
 		}
 		if !m.Editable() {
 			return nil, mediacmd.ErrMediaNotEditable

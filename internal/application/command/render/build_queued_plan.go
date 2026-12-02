@@ -90,7 +90,7 @@ func buildQueuedPlan(ctx context.Context, d queuedPlanDeps, req queuedPlanReques
 			return nil, err
 		}
 		if clip == nil || clip.MediaFileID != req.MediaID {
-			return nil, errors.New("clip not found")
+			return nil, domainclip.ErrNotFound
 		}
 	}
 

@@ -5,13 +5,14 @@ import (
 	"time"
 
 	domainmedia "go-api/internal/domain/media"
+	appclock "go-api/internal/infrastructure/clock"
 
 	"github.com/google/uuid"
 )
 
 func TestStepStartAt_ignoresCreatedAtAfterCompletion(t *testing.T) {
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-	step := domainmedia.NewProcessingStep(uuid.New(), domainmedia.StepProxy)
+	step := domainmedia.NewProcessingStep(appclock.FixedClock{T: at}, uuid.New(), domainmedia.StepProxy)
 	// NewProcessingStep stamps CreatedAt ~now, which would be after `at` in real skip-proxy flows.
 	step.CreatedAt = at.Add(5 * time.Millisecond)
 

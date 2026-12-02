@@ -1,18 +1,36 @@
 package handler
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 
 	cmdstyle "go-api/internal/application/command/subtitlestyle"
 	querystyle "go-api/internal/application/query/subtitlestyle"
 	httpctx "go-api/internal/interfaces/http/context"
+	"go-api/internal/interfaces/http/httperr"
 	"go-api/internal/interfaces/http/presenter"
 	"go-api/internal/interfaces/http/validation"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 )
+
+const maxSubtitleStyleSettingsBytes = 16 * 1024
+
+func validateSubtitleStyleSettings(settings json.RawMessage) bool {
+	if len(settings) == 0 {
+		return true
+	}
+	if len(settings) > maxSubtitleStyleSettingsBytes {
+		return false
+	}
+	trimmed := bytes.TrimSpace(settings)
+	if len(trimmed) == 0 || trimmed[0] != '{' || trimmed[len(trimmed)-1] != '}' {
+		return false
+	}
+	return json.Valid(settings)
+}
 
 type SubtitleStyleHandler struct {
 	createHandler subtitleStyleCreateHandler
@@ -67,10 +85,11 @@ type subtitleStyleUpdateBody struct {
 }
 
 func (h *SubtitleStyleHandler) List(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
-	items, err := h.listHandler.Handle(c.Context(), querystyle.ListQuery{})
+	items, err := h.listHandler.Handle(c.Context(), querystyle.ListQuery{OwnerUserID: user.ID})
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to list subtitle styles"})
 	}
@@ -78,17 +97,18 @@ func (h *SubtitleStyleHandler) List(c fiber.Ctx) error {
 }
 
 func (h *SubtitleStyleHandler) GetByID(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid style id"})
 	}
-	s, err := h.getHandler.Handle(c.Context(), querystyle.GetQuery{ID: id})
+	s, err := h.getHandler.Handle(c.Context(), querystyle.GetQuery{ID: id, OwnerUserID: user.ID})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Subtitle style not found"})
+		if httperr.NotFoundOr500(c, err, "Subtitle style not found") {
+			return nil
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to get subtitle style"})
 	}
@@ -96,14 +116,19 @@ func (h *SubtitleStyleHandler) GetByID(c fiber.Ctx) error {
 }
 
 func (h *SubtitleStyleHandler) Create(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	var body subtitleStyleBody
 	if err := validation.BindBody(c, &body); err != nil {
 		return err
 	}
+	if !validateSubtitleStyleSettings(body.Settings) {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid settings"})
+	}
 	s, err := h.createHandler.Handle(c.Context(), cmdstyle.CreateCommand{
+		OwnerUserID:    user.ID,
 		Name:           body.Name,
 		FontFamily:     body.FontFamily,
 		FontSize:       body.FontSize,
@@ -126,7 +151,8 @@ func (h *SubtitleStyleHandler) Create(c fiber.Ctx) error {
 }
 
 func (h *SubtitleStyleHandler) Update(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	id, err := uuid.Parse(c.Params("id"))
@@ -137,7 +163,11 @@ func (h *SubtitleStyleHandler) Update(c fiber.Ctx) error {
 	if err := validation.BindBody(c, &body); err != nil {
 		return err
 	}
+	if !validateSubtitleStyleSettings(body.Settings) {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid settings"})
+	}
 	s, err := h.updateHandler.Handle(c.Context(), cmdstyle.UpdateCommand{
+		OwnerUserID:    user.ID,
 		ID:             id,
 		Name:           body.Name,
 		FontFamily:     body.FontFamily,
@@ -152,8 +182,8 @@ func (h *SubtitleStyleHandler) Update(c fiber.Ctx) error {
 		Settings:       body.Settings,
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Subtitle style not found"})
+		if httperr.NotFoundOr500(c, err, "Subtitle style not found") {
+			return nil
 		}
 		if strings.Contains(err.Error(), "must be") || strings.Contains(err.Error(), "required") {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": err.Error()})
@@ -164,16 +194,17 @@ func (h *SubtitleStyleHandler) Update(c fiber.Ctx) error {
 }
 
 func (h *SubtitleStyleHandler) Delete(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid style id"})
 	}
-	if err := h.deleteHandler.Handle(c.Context(), cmdstyle.DeleteCommand{ID: id}); err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Subtitle style not found"})
+	if err := h.deleteHandler.Handle(c.Context(), cmdstyle.DeleteCommand{ID: id, OwnerUserID: user.ID}); err != nil {
+		if httperr.NotFoundOr500(c, err, "Subtitle style not found") {
+			return nil
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to delete subtitle style"})
 	}

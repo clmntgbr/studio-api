@@ -2,6 +2,8 @@ package cliptest
 
 import (
 	"errors"
+	domainclip "go-api/internal/domain/clip"
+	domainmedia "go-api/internal/domain/media"
 	"net/http"
 	"testing"
 
@@ -191,7 +193,7 @@ func TestClipHandler_Create_InvalidInput(t *testing.T) {
 }
 
 func TestClipHandler_Create_NotFound(t *testing.T) {
-	create := &mockCreate{err: errors.New("media not found")}
+	create := &mockCreate{err: domainmedia.ErrNotFound}
 	app := mount(nil, create, nil, nil, nil, nil, nil, true)
 	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/"+testutil.TestMediaID.String()+"/clips", map[string]any{
 		"mediaFileId": testutil.TestMediaID.String(), "sourceStartMs": 0, "sourceEndMs": 1,
@@ -294,7 +296,7 @@ func TestClipHandler_Update_InvalidInput(t *testing.T) {
 }
 
 func TestClipHandler_Update_NotFound(t *testing.T) {
-	update := &mockUpdate{err: errors.New("clip not found")}
+	update := &mockUpdate{err: domainclip.ErrNotFound}
 	app := mount(nil, nil, update, nil, nil, nil, nil, true)
 	req, _ := testutil.JSONRequest(http.MethodPatch, "/api/clips/"+testClipID.String(), map[string]any{"selected": true})
 	resp, err := app.Test(req)
@@ -393,7 +395,7 @@ func TestClipHandler_Analyze_InvalidInput(t *testing.T) {
 }
 
 func TestClipHandler_Analyze_NotFound(t *testing.T) {
-	analyze := &mockAnalyze{err: errors.New("media not found")}
+	analyze := &mockAnalyze{err: domainmedia.ErrNotFound}
 	app := mount(nil, nil, nil, analyze, nil, nil, nil, true)
 	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/"+testutil.TestMediaID.String()+"/clips/analyze", map[string]any{
 		"mediaId": testutil.TestMediaID.String(),
@@ -540,7 +542,7 @@ func TestClipHandler_Render_InvalidID(t *testing.T) {
 }
 
 func TestClipHandler_Render_NotFound(t *testing.T) {
-	get := &mockGet{err: errors.New("clip not found")}
+	get := &mockGet{err: domainclip.ErrNotFound}
 	app := mount(nil, nil, nil, nil, nil, get, nil, true)
 	req, _ := testutil.JSONRequest(http.MethodPost, "/api/clips/"+testClipID.String()+"/render", map[string]any{})
 	resp, err := app.Test(req)

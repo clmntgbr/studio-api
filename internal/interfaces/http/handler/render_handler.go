@@ -9,6 +9,7 @@ import (
 	cmdrender "go-api/internal/application/command/render"
 	queryrender "go-api/internal/application/query/render"
 	httpctx "go-api/internal/interfaces/http/context"
+	"go-api/internal/interfaces/http/httperr"
 	"go-api/internal/interfaces/http/presenter"
 	"go-api/internal/interfaces/http/validation"
 
@@ -52,12 +53,13 @@ type createRenderBody struct {
 	Force           *bool   `json:"force"`
 	// Batch fields: when includeMaster / clipIds present, create a batch.
 	IncludeMaster *bool    `json:"includeMaster"`
-	ClipIDs       []string `json:"clipIds" validate:"omitempty,dive,uuid"`
+	ClipIDs       []string `json:"clipIds" validate:"omitempty,max=50,dive,uuid"`
 	ClipPresetID  *string  `json:"clipPresetId" validate:"omitempty,uuid"`
 }
 
 func (h *RenderHandler) Create(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	mediaID, err := uuid.Parse(c.Params("id"))
@@ -93,6 +95,7 @@ func (h *RenderHandler) Create(c fiber.Ctx) error {
 			clipPreset = &id
 		}
 		batch, err := h.createBatchHandler.Handle(c.Context(), cmdrender.CreateBatchCommand{
+			OwnerUserID:     user.ID,
 			MediaID:         mediaID,
 			PresetID:        presetID,
 			ClipPresetID:    clipPreset,
@@ -114,6 +117,7 @@ func (h *RenderHandler) Create(c fiber.Ctx) error {
 		clipID = &id
 	}
 	r, err := h.createHandler.Handle(c.Context(), cmdrender.CreateCommand{
+		OwnerUserID:     user.ID,
 		MediaID:         mediaID,
 		PresetID:        presetID,
 		Kind:            body.Kind,
@@ -135,7 +139,7 @@ func mapRenderCreateError(c fiber.Ctx, err error) error {
 	if strings.Contains(err.Error(), "must be validated") {
 		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"message": err.Error()})
 	}
-	if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "not ready") || strings.Contains(err.Error(), "no segments") || strings.Contains(err.Error(), "no overlapping") {
+	if httperr.IsNotFound(err) || strings.Contains(err.Error(), "not ready") || strings.Contains(err.Error(), "no segments") || strings.Contains(err.Error(), "no overlapping") {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": err.Error()})
 	}
 	if strings.Contains(err.Error(), "must be") || strings.Contains(err.Error(), "required") {
@@ -145,14 +149,15 @@ func mapRenderCreateError(c fiber.Ctx, err error) error {
 }
 
 func (h *RenderHandler) ListByMedia(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	mediaID, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid media id"})
 	}
-	items, err := h.listHandler.Handle(c.Context(), queryrender.ListQuery{MediaID: mediaID})
+	items, err := h.listHandler.Handle(c.Context(), queryrender.ListQuery{MediaID: mediaID, OwnerUserID: user.ID})
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to list renders"})
 	}
@@ -160,16 +165,17 @@ func (h *RenderHandler) ListByMedia(c fiber.Ctx) error {
 }
 
 func (h *RenderHandler) GetByID(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid render id"})
 	}
-	r, err := h.getHandler.Handle(c.Context(), queryrender.GetQuery{ID: id})
+	r, err := h.getHandler.Handle(c.Context(), queryrender.GetQuery{ID: id, OwnerUserID: user.ID})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if httperr.IsNotFound(err) {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Render not found"})
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to get render"})
@@ -178,16 +184,17 @@ func (h *RenderHandler) GetByID(c fiber.Ctx) error {
 }
 
 func (h *RenderHandler) Cancel(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid render id"})
 	}
-	r, err := h.cancelHandler.Handle(c.Context(), cmdrender.CancelCommand{RenderID: id})
+	r, err := h.cancelHandler.Handle(c.Context(), cmdrender.CancelCommand{RenderID: id, OwnerUserID: user.ID})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if httperr.IsNotFound(err) {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Render not found"})
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to cancel render"})
@@ -198,7 +205,8 @@ func (h *RenderHandler) Cancel(c fiber.Ctx) error {
 // Download streams a batch (or legacy encode) through the API.
 // Batch download includes master file + masterSplit parts + completed clips (1 file or zip).
 func (h *RenderHandler) Download(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	id, err := uuid.Parse(c.Params("id"))
@@ -214,12 +222,13 @@ func (h *RenderHandler) Download(c fiber.Ctx) error {
 		part = n
 	}
 	out, err := h.downloadHandler.Handle(c.Context(), queryrender.DownloadQuery{
+		OwnerUserID: user.ID,
 		ID:          id,
 		Part:        part,
 		RangeHeader: c.Get("Range"),
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if httperr.IsNotFound(err) {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": err.Error()})
 		}
 		if strings.Contains(err.Error(), "not ready") || strings.Contains(err.Error(), "missing") {

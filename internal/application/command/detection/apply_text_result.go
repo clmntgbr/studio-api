@@ -35,40 +35,19 @@ type ApplyTextResultHandler struct {
 	media      domainmedia.WriteRepository
 	detections domaindetection.WriteRepository
 	outbox     port.OutboxRepository
+	clock      port.Clock
 }
 
 func NewApplyTextResultHandler(
 	media domainmedia.WriteRepository,
 	detections domaindetection.WriteRepository,
 	outbox port.OutboxRepository,
+	clock port.Clock,
 ) *ApplyTextResultHandler {
-	return &ApplyTextResultHandler{media: media, detections: detections, outbox: outbox}
+	return &ApplyTextResultHandler{media: media, detections: detections, outbox: outbox, clock: clock}
 }
 
 func (h *ApplyTextResultHandler) Handle(ctx context.Context, cmd ApplyTextResultCommand) error {
-	m, err := h.media.GetByID(ctx, cmd.MediaID)
-	if err != nil {
-		return err
-	}
-	if m == nil {
-		return errors.New("media not found")
-	}
-	step, err := h.media.GetStep(ctx, m.ID, domainmedia.StepText)
-	if err != nil {
-		return err
-	}
-	if step != nil && cmd.Attempt > 0 && cmd.Attempt != mediacmd.EffectiveStepAttempt(step.Attempt) {
-		return nil // stale job for an older attempt
-	}
-	if step != nil && step.Status == domainmedia.StepStatusCompleted &&
-		(cmd.Attempt == 0 || cmd.Attempt == mediacmd.EffectiveStepAttempt(step.Attempt)) {
-		return nil
-	}
-	if step != nil && (step.Status == domainmedia.StepStatusCancelled ||
-		step.Status == domainmedia.StepStatusSkipped) {
-		return nil
-	}
-
 	detector := cmd.Detector
 	if detector == "" {
 		detector = "text.rules"
@@ -79,29 +58,52 @@ func (h *ApplyTextResultHandler) Handle(ctx context.Context, cmd ApplyTextResult
 		domaindetection.KindRepetition,
 		domaindetection.KindFalseStart,
 	}
-	items := make([]*domaindetection.Detection, 0, len(cmd.Intervals))
-	metaBase, _ := json.Marshal(map[string]any{"detectionsKey": cmd.DetectionsKey})
 
-	for _, iv := range cmd.Intervals {
-		kind := domaindetection.Kind(iv.Kind)
-		switch kind {
-		case domaindetection.KindFiller, domaindetection.KindRepetition, domaindetection.KindFalseStart:
-		default:
-			continue
+	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+		m, err := h.media.GetByIDForUpdate(txCtx, cmd.MediaID)
+		if err != nil {
+			return err
 		}
-		if iv.SourceEndMs <= iv.SourceStartMs {
-			continue
+		if m == nil {
+			return domainmedia.ErrNotFound
 		}
-		d := domaindetection.New(m.ID, kind, iv.SourceStartMs, iv.SourceEndMs, detector, metaBase)
-		d.FirstWordIndex = iv.FirstWord
-		d.LastWordIndex = iv.LastWord
-		d.Confidence = iv.Confidence
-		items = append(items, d)
-	}
+		step, err := h.media.GetStep(txCtx, m.ID, domainmedia.StepText)
+		if err != nil {
+			return err
+		}
+		if step != nil && cmd.Attempt > 0 && cmd.Attempt != mediacmd.EffectiveStepAttempt(step.Attempt) {
+			return nil // stale job for an older attempt
+		}
+		if step != nil && step.Status == domainmedia.StepStatusCompleted &&
+			(cmd.Attempt == 0 || cmd.Attempt == mediacmd.EffectiveStepAttempt(step.Attempt)) {
+			return nil
+		}
+		if step != nil && (step.Status == domainmedia.StepStatusCancelled ||
+			step.Status == domainmedia.StepStatusSkipped) {
+			return nil
+		}
 
-	m.RecordDetectionsUpdated("text")
+		items := make([]*domaindetection.Detection, 0, len(cmd.Intervals))
+		metaBase, _ := json.Marshal(map[string]any{"detectionsKey": cmd.DetectionsKey})
 
-	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+		for _, iv := range cmd.Intervals {
+			kind := domaindetection.Kind(iv.Kind)
+			switch kind {
+			case domaindetection.KindFiller, domaindetection.KindRepetition, domaindetection.KindFalseStart:
+			default:
+				continue
+			}
+			if iv.SourceEndMs <= iv.SourceStartMs {
+				continue
+			}
+			d := domaindetection.New(h.clock, m.ID, kind, iv.SourceStartMs, iv.SourceEndMs, detector, metaBase)
+			d.FirstWordIndex = iv.FirstWord
+			d.LastWordIndex = iv.LastWord
+			d.Confidence = iv.Confidence
+			items = append(items, d)
+		}
+
+		m.RecordDetectionsUpdated(h.clock, "text")
 		for _, kind := range textKinds {
 			if err := h.detections.DeleteByMediaAndKind(txCtx, m.ID, kind); err != nil {
 				return err
@@ -113,7 +115,7 @@ func (h *ApplyTextResultHandler) Handle(ctx context.Context, cmd ApplyTextResult
 		if err := h.media.Update(txCtx, m); err != nil {
 			return err
 		}
-		if err := mediacmd.CompleteStep(txCtx, h.media, m.ID, domainmedia.StepText, now); err != nil {
+		if err := mediacmd.CompleteStep(txCtx, h.clock, h.media, m.ID, domainmedia.StepText, now); err != nil {
 			return err
 		}
 		return h.outbox.StoreEvents(txCtx, m.PullEvents())
@@ -121,5 +123,5 @@ func (h *ApplyTextResultHandler) Handle(ctx context.Context, cmd ApplyTextResult
 	if err != nil {
 		return errors.New("failed to apply text result")
 	}
-	return mediacmd.TryMarkMediaReady(ctx, h.media, h.outbox, cmd.MediaID)
+	return mediacmd.TryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

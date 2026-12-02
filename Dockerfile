@@ -30,7 +30,7 @@ RUN apk add --no-cache ffmpeg curl ca-certificates python3 fontconfig ttf-dejavu
 ENV FONTS_DIR=/usr/share/fonts/studio
 
 RUN go install github.com/air-verse/air@v1.67.1
-RUN go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+RUN go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 ENV PATH="/go/bin:${PATH}"
 
 EXPOSE 3000

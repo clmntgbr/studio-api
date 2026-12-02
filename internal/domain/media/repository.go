@@ -17,6 +17,9 @@ type WriteRepository interface {
 	// Returns false when no row matched (already transitioned or missing).
 	UpdateFromStatuses(ctx context.Context, media *MediaFile, from []Status) (bool, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*MediaFile, error)
+	GetByIDForOwner(ctx context.Context, id, ownerUserID uuid.UUID) (*MediaFile, error)
+	// GetByIDForUpdate loads the row with FOR UPDATE; must run inside the caller's transaction.
+	GetByIDForUpdate(ctx context.Context, id uuid.UUID) (*MediaFile, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 	SaveAsset(ctx context.Context, asset *Asset) error
 	SaveConfiguration(ctx context.Context, cfg *Configuration) error
@@ -30,8 +33,8 @@ type WriteRepository interface {
 }
 
 type ReadRepository interface {
-	FindByID(ctx context.Context, id uuid.UUID) (*FileView, error)
-	ListAll(ctx context.Context, query paginate.PaginateQuery) ([]FileView, int64, error)
+	FindByID(ctx context.Context, id, ownerUserID uuid.UUID) (*FileView, error)
+	ListAll(ctx context.Context, ownerUserID uuid.UUID, query paginate.PaginateQuery) ([]FileView, int64, error)
 	ListSteps(ctx context.Context, mediaFileID uuid.UUID) ([]StepView, error)
 	ListStepRuns(ctx context.Context, mediaFileID uuid.UUID) ([]StepRunView, error)
 	GetConfiguration(ctx context.Context, mediaFileID uuid.UUID) (*Configuration, error)
@@ -39,6 +42,7 @@ type ReadRepository interface {
 
 type FileView struct {
 	ID               uuid.UUID
+	OwnerUserID      uuid.UUID
 	Position         int
 	SourceKind       SourceKind
 	SourceURL        *string

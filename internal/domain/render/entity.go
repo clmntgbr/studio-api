@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"go-api/internal/domain/port"
+
 	"github.com/google/uuid"
 )
 
@@ -36,6 +38,9 @@ const (
 	StatusCancelled Status = "cancelled"
 )
 
+// MaxBatchClips is the maximum number of clip encodes per batch create request.
+const MaxBatchClips = 50
+
 // Batch groups encodes from one Render click: 0–1 master (+ optional split parts) + N clips.
 type Batch struct {
 	ID           uuid.UUID
@@ -47,14 +52,16 @@ type Batch struct {
 	StartedAt    *time.Time
 	CompletedAt  *time.Time
 	Outputs      []Render // encodes belonging to this batch (filled by list queries)
+	// FailedClipIDs lists clip IDs that could not be enqueued (partial batch success).
+	FailedClipIDs []uuid.UUID
 }
 
-func NewBatch(mediaFileID uuid.UUID) *Batch {
+func NewBatch(clk port.Clock, mediaFileID uuid.UUID) *Batch {
 	return &Batch{
 		ID:          uuid.New(),
 		MediaFileID: mediaFileID,
 		Status:      StatusPending,
-		CreatedAt:   time.Now().UTC(),
+		CreatedAt:   clk.Now().UTC(),
 	}
 }
 
@@ -133,7 +140,7 @@ type Render struct {
 	CompletedAt     *time.Time
 }
 
-func New(mediaFileID, timelineID, presetID uuid.UUID, kind Kind, fingerprint string, plan json.RawMessage) *Render {
+func New(clk port.Clock, mediaFileID, timelineID, presetID uuid.UUID, kind Kind, fingerprint string, plan json.RawMessage) *Render {
 	return &Render{
 		ID:             uuid.New(),
 		MediaFileID:    mediaFileID,
@@ -144,7 +151,7 @@ func New(mediaFileID, timelineID, presetID uuid.UUID, kind Kind, fingerprint str
 		Plan:           plan,
 		Fingerprint:    fingerprint,
 		Status:         StatusPending,
-		CreatedAt:      time.Now().UTC(),
+		CreatedAt:      clk.Now().UTC(),
 	}
 }
 

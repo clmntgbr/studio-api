@@ -66,6 +66,32 @@ func (r *mediaWriteRepository) GetByID(ctx context.Context, id uuid.UUID) (*doma
 	return mediaFileDomainFromModel(&model), nil
 }
 
+func (r *mediaWriteRepository) GetByIDForOwner(ctx context.Context, id, ownerUserID uuid.UUID) (*domainmedia.MediaFile, error) {
+	var model MediaFileModel
+	err := DBWithContext(ctx, r.db).First(&model, "id = ? AND owner_user_id = ?", id, ownerUserID).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return mediaFileDomainFromModel(&model), nil
+}
+
+func (r *mediaWriteRepository) GetByIDForUpdate(ctx context.Context, id uuid.UUID) (*domainmedia.MediaFile, error) {
+	var model MediaFileModel
+	err := DBWithContext(ctx, r.db).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		First(&model, "id = ?", id).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return mediaFileDomainFromModel(&model), nil
+}
+
 func (r *mediaWriteRepository) SaveAsset(ctx context.Context, asset *domainmedia.Asset) error {
 	return DBWithContext(ctx, r.db).
 		Clauses(clause.OnConflict{
@@ -175,6 +201,7 @@ func (r *mediaWriteRepository) Delete(ctx context.Context, id uuid.UUID) error {
 func mediaFileModelFromDomain(m *domainmedia.MediaFile) *MediaFileModel {
 	return &MediaFileModel{
 		ID:               m.ID,
+		OwnerUserID:      m.OwnerUserID,
 		Position:         m.Position,
 		SourceKind:       string(m.SourceKind),
 		SourceURL:        m.SourceURL,
@@ -199,6 +226,7 @@ func mediaFileModelFromDomain(m *domainmedia.MediaFile) *MediaFileModel {
 func mediaFileDomainFromModel(m *MediaFileModel) *domainmedia.MediaFile {
 	return &domainmedia.MediaFile{
 		ID:               m.ID,
+		OwnerUserID:      m.OwnerUserID,
 		Position:         m.Position,
 		SourceKind:       domainmedia.SourceKind(m.SourceKind),
 		SourceURL:        m.SourceURL,

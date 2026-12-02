@@ -16,9 +16,15 @@ type ConnectionInfo struct {
 	WSURL   string `json:"wsUrl"`
 }
 
-func NewConnectionInfo(env *config.Config, userID uuid.UUID) (ConnectionInfo, error) {
+func NewConnectionInfo(env *config.Config, userID uuid.UUID, extraChannels ...string) (ConnectionInfo, error) {
 	channel := UserChannel(userID)
-	token, err := generateConnectionToken(env.CentrifugoTokenSecret, userID)
+	channels := []string{channel}
+	for _, ch := range extraChannels {
+		if ch != "" && ch != channel {
+			channels = append(channels, ch)
+		}
+	}
+	token, err := generateConnectionToken(env.CentrifugoTokenSecret, userID, channels)
 	if err != nil {
 		return ConnectionInfo{}, err
 	}
@@ -30,12 +36,11 @@ func NewConnectionInfo(env *config.Config, userID uuid.UUID) (ConnectionInfo, er
 	}, nil
 }
 
-func generateConnectionToken(secret string, userID uuid.UUID) (string, error) {
-	// No channels claim: clients may subscribe to namespaces with
-	// allow_subscribe_for_client (users + media).
+func generateConnectionToken(secret string, userID uuid.UUID, channels []string) (string, error) {
 	claims := jwt.MapClaims{
-		"sub": userID.String(),
-		"exp": time.Now().Add(24 * time.Hour).Unix(),
+		"sub":      userID.String(),
+		"channels": channels,
+		"exp":      time.Now().Add(24 * time.Hour).Unix(),
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)

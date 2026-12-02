@@ -7,9 +7,13 @@ import (
 	"strings"
 
 	domainstyle "go-api/internal/domain/subtitlestyle"
+	"go-api/internal/domain/port"
+
+	"github.com/google/uuid"
 )
 
 type CreateCommand struct {
+	OwnerUserID    uuid.UUID
 	Name           string
 	FontFamily     *string
 	FontSize       *int
@@ -24,11 +28,12 @@ type CreateCommand struct {
 }
 
 type CreateHandler struct {
-	repo domainstyle.WriteRepository
+	repo  domainstyle.WriteRepository
+	clock port.Clock
 }
 
-func NewCreateHandler(repo domainstyle.WriteRepository) *CreateHandler {
-	return &CreateHandler{repo: repo}
+func NewCreateHandler(repo domainstyle.WriteRepository, clock port.Clock) *CreateHandler {
+	return &CreateHandler{repo: repo, clock: clock}
 }
 
 func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainstyle.Style, error) {
@@ -49,7 +54,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domains
 		}
 	}
 
-	s := domainstyle.New(cmd.Name)
+	s := domainstyle.New(h.clock, cmd.OwnerUserID, cmd.Name)
 	s.FontFamily = cmd.FontFamily
 	s.FontSize = cmd.FontSize
 	s.BaseColor = cmd.BaseColor

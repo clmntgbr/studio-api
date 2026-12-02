@@ -26,18 +26,20 @@ type ApplyResultHandler struct {
 	renders   domainrender.WriteRepository
 	media     domainmedia.WriteRepository
 	publisher *realtime.Publisher
+	clock     port.Clock
 }
 
 func NewApplyResultHandler(
 	renders domainrender.WriteRepository,
 	media domainmedia.WriteRepository,
 	transport port.RealtimePublisher,
+	clock port.Clock,
 ) *ApplyResultHandler {
 	var pub *realtime.Publisher
 	if transport != nil {
 		pub = realtime.NewPublisher(transport)
 	}
-	return &ApplyResultHandler{renders: renders, media: media, publisher: pub}
+	return &ApplyResultHandler{renders: renders, media: media, publisher: pub, clock: clock}
 }
 
 type FailCommand struct {
@@ -51,7 +53,7 @@ func (h *ApplyResultHandler) Fail(ctx context.Context, cmd FailCommand) error {
 		return err
 	}
 	if r == nil {
-		return errors.New("render not found")
+		return domainrender.ErrNotFound
 	}
 	if r.Status == domainrender.StatusCompleted || r.Status == domainrender.StatusCancelled || r.Status == domainrender.StatusFailed {
 		return nil
@@ -68,8 +70,8 @@ func (h *ApplyResultHandler) Fail(ctx context.Context, cmd FailCommand) error {
 		return err
 	}
 	_ = h.syncBatch(ctx, r.BatchID, now)
-	_ = finishRenderStepIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, r.MediaFileID, now, msg)
-	_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, r.MediaFileID)
+	_ = finishRenderStepIfIdle(ctx, h.clock, h.media, h.renders.HasInFlightByMedia, r.MediaFileID, now, msg)
+	_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.clock, h.media, h.renders.HasInFlightByMedia, r.MediaFileID)
 	h.publish(ctx, realtime.ActionRenderFailed, r, map[string]any{
 		"renderId": r.ID.String(),
 		"batchId":  r.BatchID.String(),
@@ -84,7 +86,7 @@ func (h *ApplyResultHandler) Handle(ctx context.Context, cmd ApplyResultCommand)
 		return err
 	}
 	if r == nil {
-		return errors.New("render not found")
+		return domainrender.ErrNotFound
 	}
 	if r.Status == domainrender.StatusCompleted || r.Status == domainrender.StatusCancelled {
 		return nil
@@ -111,8 +113,8 @@ func (h *ApplyResultHandler) Handle(ctx context.Context, cmd ApplyResultCommand)
 		return errors.New("failed to apply render result")
 	}
 	_ = h.syncBatch(ctx, r.BatchID, now)
-	_ = finishRenderStepIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, r.MediaFileID, now, "")
-	_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.renders.HasInFlightByMedia, r.MediaFileID)
+	_ = finishRenderStepIfIdle(ctx, h.clock, h.media, h.renders.HasInFlightByMedia, r.MediaFileID, now, "")
+	_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.clock, h.media, h.renders.HasInFlightByMedia, r.MediaFileID)
 	h.publish(ctx, realtime.ActionRenderCompleted, r, map[string]any{
 		"renderId": r.ID.String(),
 		"batchId":  r.BatchID.String(),
@@ -166,6 +168,7 @@ func syncBatchStatus(ctx context.Context, renders domainrender.WriteRepository, 
 // failedMsg empty → completed; non-empty → failed (last terminal event when idle).
 func finishRenderStepIfIdle(
 	ctx context.Context,
+	clk port.Clock,
 	media domainmedia.WriteRepository,
 	hasInFlight func(context.Context, uuid.UUID) (bool, error),
 	mediaID uuid.UUID,
@@ -180,9 +183,9 @@ func finishRenderStepIfIdle(
 		return err
 	}
 	if failedMsg != "" {
-		return mediacmd.FailStep(ctx, media, mediaID, domainmedia.StepRender, at, failedMsg)
+		return mediacmd.FailStep(ctx, clk, media, mediaID, domainmedia.StepRender, at, failedMsg)
 	}
-	return mediacmd.CompleteStep(ctx, media, mediaID, domainmedia.StepRender, at)
+	return mediacmd.CompleteStep(ctx, clk, media, mediaID, domainmedia.StepRender, at)
 }
 
 func (h *ApplyResultHandler) publish(ctx context.Context, action string, r *domainrender.Render, payload map[string]any) {

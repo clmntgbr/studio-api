@@ -2,32 +2,28 @@ package render
 
 import (
 	"context"
-	"errors"
 
+	rendercmd "go-api/internal/application/command/render"
+	domainmedia "go-api/internal/domain/media"
 	domainrender "go-api/internal/domain/render"
 
 	"github.com/google/uuid"
 )
 
 type GetQuery struct {
-	ID uuid.UUID
+	OwnerUserID uuid.UUID
+	ID          uuid.UUID
 }
 
 type GetHandler struct {
-	repo domainrender.ReadRepository
+	repo  domainrender.ReadRepository
+	media domainmedia.WriteRepository
 }
 
-func NewGetHandler(repo domainrender.ReadRepository) *GetHandler {
-	return &GetHandler{repo: repo}
+func NewGetHandler(repo domainrender.ReadRepository, media domainmedia.WriteRepository) *GetHandler {
+	return &GetHandler{repo: repo, media: media}
 }
 
 func (h *GetHandler) Handle(ctx context.Context, q GetQuery) (*domainrender.Render, error) {
-	r, err := h.repo.FindByID(ctx, q.ID)
-	if err != nil {
-		return nil, err
-	}
-	if r == nil {
-		return nil, errors.New("render not found")
-	}
-	return r, nil
+	return rendercmd.RequireRenderOwned(ctx, h.media, h.repo, q.ID, q.OwnerUserID)
 }

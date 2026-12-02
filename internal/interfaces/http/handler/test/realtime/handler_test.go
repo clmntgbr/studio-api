@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 	"go-api/internal/interfaces/http/handler"
 	"go-api/internal/interfaces/http/presenter"
@@ -14,15 +15,17 @@ import (
 )
 
 type mockConnectionCreator struct {
-	called bool
-	userID uuid.UUID
-	info   port.RealtimeConnection
-	err    error
+	called  bool
+	userID  uuid.UUID
+	mediaID *uuid.UUID
+	info    port.RealtimeConnection
+	err     error
 }
 
-func (m *mockConnectionCreator) CreateConnectionInfo(userID uuid.UUID) (port.RealtimeConnection, error) {
+func (m *mockConnectionCreator) CreateConnectionInfo(userID uuid.UUID, mediaID *uuid.UUID) (port.RealtimeConnection, error) {
 	m.called = true
 	m.userID = userID
+	m.mediaID = mediaID
 	return m.info, m.err
 }
 
@@ -97,6 +100,31 @@ func TestRealtimeHandler_GetConnection_Unauthorized(t *testing.T) {
 	}
 }
 
+func TestRealtimeHandler_GetConnection_InvalidMediaId(t *testing.T) {
+	creator := &mockConnectionCreator{}
+	h := handler.NewRealtimeHandler(creator)
+
+	app := testutil.NewTestApp()
+	app.Get("/realtime/connection", testutil.WithUserWithoutProject(testutil.TestUserID), h.GetConnection)
+
+	req, err := testutil.JSONRequest(http.MethodGet, "/realtime/connection?mediaId=not-a-uuid", nil)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("perform request: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusBadRequest)
+	}
+	if creator.called {
+		t.Fatal("connection creator must not be called for invalid mediaId")
+	}
+}
+
 func TestRealtimeHandler_GetConnection_HandlerError_Internal(t *testing.T) {
 	creator := &mockConnectionCreator{err: errors.New("failed to sign token")}
 	h := handler.NewRealtimeHandler(creator)
@@ -119,5 +147,36 @@ func TestRealtimeHandler_GetConnection_HandlerError_Internal(t *testing.T) {
 	}
 	if !creator.called {
 		t.Fatal("expected connection creator to be called")
+	}
+}
+
+func TestRealtimeHandler_GetConnection_MediaNotFound(t *testing.T) {
+	mediaID := testutil.TestMediaID
+	creator := &mockConnectionCreator{err: domainmedia.ErrNotFound}
+	h := handler.NewRealtimeHandler(creator)
+
+	app := testutil.NewTestApp()
+	app.Get("/realtime/connection", testutil.WithUserWithoutProject(testutil.TestUserID), h.GetConnection)
+
+	req, err := testutil.JSONRequest(
+		http.MethodGet,
+		"/realtime/connection?mediaId="+mediaID.String(),
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("perform request: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusNotFound)
+	}
+	body := testutil.DecodeJSONMap(t, resp)
+	if body["message"] != "Media not found" {
+		t.Fatalf("message: got %v", body["message"])
 	}
 }

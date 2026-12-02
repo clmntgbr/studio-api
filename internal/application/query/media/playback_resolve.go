@@ -44,7 +44,7 @@ func resolvePlaybackObject(
 		return "", "", err
 	}
 	if m == nil {
-		return "", "", errors.New("media not found")
+		return "", "", domainmedia.ErrNotFound
 	}
 
 	tryProxy := func() (string, bool, error) {

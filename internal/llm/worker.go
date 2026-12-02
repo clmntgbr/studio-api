@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -170,7 +171,7 @@ func Run(ctx context.Context, cfg Config) error {
 func handle(ctx context.Context, cfg Config, store *s3store.Client, analyzer Analyzer, bus *topology.Bus, d amqp.Delivery) error {
 	msg, err := envelope.Parse(d.Body)
 	if err != nil {
-		_ = bus.Nack(d)
+		logNackErr("llm", bus.Nack(d))
 		return err
 	}
 	var req jobPayload
@@ -185,7 +186,7 @@ func handle(ctx context.Context, cfg Config, store *s3store.Client, analyzer Ana
 	}
 	defer os.RemoveAll(workDir)
 
-	_ = publishProgress(ctx, bus, msg, 10, "download", "Downloading words.json")
+	logProgressErr("llm", publishProgress(ctx, bus, msg, 10, "download", "Downloading words.json"))
 	local := filepath.Join(workDir, "words.json")
 	if err := store.DownloadFile(ctx, cfg.MediaBucket, req.WordsKey, local); err != nil {
 		return finish(ctx, bus, d, msg, false, nil, "download", err.Error(), true)
@@ -199,7 +200,7 @@ func handle(ctx context.Context, cfg Config, store *s3store.Client, analyzer Ana
 		return finish(ctx, bus, d, msg, false, nil, "words", err.Error(), false)
 	}
 
-	_ = publishProgress(ctx, bus, msg, 40, "analyze", "Running LLM analysis")
+	logProgressErr("llm", publishProgress(ctx, bus, msg, 40, "analyze", "Running LLM analysis"))
 	result, err := analyzer.Analyze(ctx, words, req.Tasks, req.Language)
 	if err != nil {
 		// One retry for invalid / transient provider errors.
@@ -215,11 +216,11 @@ func handle(ctx context.Context, cfg Config, store *s3store.Client, analyzer Ana
 	if err := os.WriteFile(tmp, artifactBody, 0o644); err != nil {
 		return finish(ctx, bus, d, msg, false, nil, "write", err.Error(), false)
 	}
-	_ = publishProgress(ctx, bus, msg, 85, "upload", "Uploading llm.json")
+	logProgressErr("llm", publishProgress(ctx, bus, msg, 85, "upload", "Uploading llm.json"))
 	if err := store.UploadFile(ctx, cfg.MediaBucket, artifactsKey, tmp, "application/json"); err != nil {
 		return finish(ctx, bus, d, msg, false, nil, "upload", err.Error(), true)
 	}
-	_ = publishProgress(ctx, bus, msg, 100, "done", "LLM analysis completed")
+	logProgressErr("llm", publishProgress(ctx, bus, msg, 100, "done", "LLM analysis completed"))
 	return finish(ctx, bus, d, msg, true, map[string]any{
 		"artifactsKey": artifactsKey,
 		"provider":     result.Provider,
@@ -250,11 +251,11 @@ func finish(ctx context.Context, bus *topology.Bus, d amqp.Delivery, msg *envelo
 	}
 	m, body, err := envelope.NewResult("llm", corr, msg.MessageID, msg.Attempt, ok, output, code, errMsg, retryable)
 	if err != nil {
-		_ = bus.Nack(d)
+		logNackErr("llm", bus.Nack(d))
 		return err
 	}
 	if err := bus.PublishResult(ctx, envelope.ResultRoutingKey("llm", ok), body, m.MessageID, corr); err != nil {
-		_ = bus.Nack(d)
+		logNackErr("llm", bus.Nack(d))
 		return err
 	}
 	return bus.Ack(d)
@@ -266,6 +267,18 @@ func publishProgress(ctx context.Context, bus *topology.Bus, msg *envelope.Messa
 		return err
 	}
 	return bus.PublishProgress(ctx, body, m.MessageID, msg.CorrelationID)
+}
+
+func logNackErr(worker string, err error) {
+	if err != nil {
+		slog.Warn("message nack failed", "worker", worker, "err", err)
+	}
+}
+
+func logProgressErr(worker string, err error) {
+	if err != nil {
+		slog.Warn("publish progress failed", "worker", worker, "err", err)
+	}
 }
 
 func envOr(k, def string) string {

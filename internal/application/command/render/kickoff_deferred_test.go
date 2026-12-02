@@ -9,6 +9,7 @@ import (
 	domainpreset "go-api/internal/domain/outputpreset"
 	domainrender "go-api/internal/domain/render"
 	domaintimeline "go-api/internal/domain/timeline"
+	appclock "go-api/internal/infrastructure/clock"
 
 	"github.com/google/uuid"
 )
@@ -89,6 +90,12 @@ func (f *fakeMediaKickoff) Update(context.Context, *domainmedia.MediaFile) error
 func (f *fakeMediaKickoff) UpdateFromStatuses(context.Context, *domainmedia.MediaFile, []domainmedia.Status) (bool, error) {
 	panic("unused")
 }
+func (f *fakeMediaKickoff) GetByIDForOwner(_ context.Context, id, _ uuid.UUID) (*domainmedia.MediaFile, error) {
+	return f.GetByID(context.Background(), id)
+}
+func (f *fakeMediaKickoff) GetByIDForUpdate(_ context.Context, id uuid.UUID) (*domainmedia.MediaFile, error) {
+	return f.GetByID(context.Background(), id)
+}
 func (f *fakeMediaKickoff) GetByID(_ context.Context, id uuid.UUID) (*domainmedia.MediaFile, error) {
 	if id != f.mediaID {
 		return nil, nil
@@ -165,7 +172,7 @@ func TestKickoffDeferredHandler_queuesPendingRenderForMedia(t *testing.T) {
 	media := &fakeMediaKickoff{mediaID: mediaID, projectID: projectID, source: "sources/vid.mp4", hasCrop: true}
 	jobs := &fakeJobs{}
 
-	h := NewKickoffDeferredHandler(rendersWrite, rendersRead, media, QueuedPlanDeps(timelines, presets, media, nil, nil, nil, ""), jobs)
+	h := NewKickoffDeferredHandler(rendersWrite, rendersRead, media, QueuedPlanDeps(timelines, presets, media, nil, nil, nil, ""), jobs, appclock.RealClock{})
 	if err := h.Handle(ctx, mediaID); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
@@ -223,6 +230,7 @@ func TestKickoffDeferredHandler_ignoresOtherMediaAndNonPending(t *testing.T) {
 			media, nil, nil, nil, "",
 		),
 		jobs,
+		appclock.RealClock{},
 	)
 	if err := h.Handle(ctx, mediaA); err != nil {
 		t.Fatalf("Handle: %v", err)

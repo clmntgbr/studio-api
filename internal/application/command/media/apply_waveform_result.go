@@ -19,43 +19,44 @@ type ApplyWaveformResultCommand struct {
 type ApplyWaveformResultHandler struct {
 	media  domainmedia.WriteRepository
 	outbox port.OutboxRepository
+	clock  port.Clock
 }
 
-func NewApplyWaveformResultHandler(media domainmedia.WriteRepository, outbox port.OutboxRepository) *ApplyWaveformResultHandler {
-	return &ApplyWaveformResultHandler{media: media, outbox: outbox}
+func NewApplyWaveformResultHandler(media domainmedia.WriteRepository, outbox port.OutboxRepository, clock port.Clock) *ApplyWaveformResultHandler {
+	return &ApplyWaveformResultHandler{media: media, outbox: outbox, clock: clock}
 }
 
 func (h *ApplyWaveformResultHandler) Handle(ctx context.Context, cmd ApplyWaveformResultCommand) error {
 	if cmd.PeaksKey == "" {
 		return errors.New("peaksKey is required")
 	}
-	m, err := h.media.GetByID(ctx, cmd.MediaID)
-	if err != nil {
-		return err
-	}
-	if m == nil {
-		return errors.New("media not found")
-	}
-
-	step, err := h.media.GetStep(ctx, m.ID, domainmedia.StepWaveform)
-	if err != nil {
-		return err
-	}
-	if step != nil && step.Status == domainmedia.StepStatusCompleted {
-		return nil
-	}
-
-	m.RecordWaveformReady(cmd.PeaksKey)
 	now := time.Now().UTC()
 
-	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+		m, err := h.media.GetByIDForUpdate(txCtx, cmd.MediaID)
+		if err != nil {
+			return err
+		}
+		if m == nil {
+			return domainmedia.ErrNotFound
+		}
+
+		step, err := h.media.GetStep(txCtx, m.ID, domainmedia.StepWaveform)
+		if err != nil {
+			return err
+		}
+		if step != nil && step.Status == domainmedia.StepStatusCompleted {
+			return nil
+		}
+
+		m.RecordWaveformReady(h.clock, cmd.PeaksKey)
 		if err := h.media.Update(txCtx, m); err != nil {
 			return err
 		}
-		if err := h.media.SaveAsset(txCtx, domainmedia.NewAsset(m.ID, domainmedia.AssetKindPeaks, cmd.PeaksKey, nil, nil)); err != nil {
+		if err := h.media.SaveAsset(txCtx, domainmedia.NewAsset(h.clock, m.ID, domainmedia.AssetKindPeaks, cmd.PeaksKey, nil, nil)); err != nil {
 			return err
 		}
-		if err := completeStep(txCtx, h.media, m.ID, domainmedia.StepWaveform, now); err != nil {
+		if err := completeStep(txCtx, h.clock, h.media, m.ID, domainmedia.StepWaveform, now); err != nil {
 			return err
 		}
 		return h.outbox.StoreEvents(txCtx, m.PullEvents())
@@ -63,5 +64,5 @@ func (h *ApplyWaveformResultHandler) Handle(ctx context.Context, cmd ApplyWavefo
 	if err != nil {
 		return err
 	}
-	return tryMarkMediaReady(ctx, h.media, h.outbox, cmd.MediaID)
+	return tryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

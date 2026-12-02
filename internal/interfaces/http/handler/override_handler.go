@@ -5,6 +5,7 @@ import (
 
 	cmddetection "go-api/internal/application/command/detection"
 	httpctx "go-api/internal/interfaces/http/context"
+	"go-api/internal/interfaces/http/httperr"
 	"go-api/internal/interfaces/http/presenter"
 	"go-api/internal/interfaces/http/validation"
 
@@ -48,8 +49,8 @@ func (h *OverrideHandler) Create(c fiber.Ctx) error {
 		Kind:          body.Kind,
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Media not found"})
+		if httperr.NotFoundOr500(c, err, "Media not found") {
+			return nil
 		}
 		if strings.Contains(err.Error(), "must be") || strings.Contains(err.Error(), "invalid") {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": err.Error()})
@@ -68,8 +69,8 @@ func (h *OverrideHandler) Delete(c fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid override id"})
 	}
 	if err := h.deleteHandler.Handle(c.Context(), cmddetection.DeleteOverrideCommand{OverrideID: id}); err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Override not found"})
+		if httperr.NotFoundOr500(c, err, "Override not found") {
+			return nil
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to delete override"})
 	}

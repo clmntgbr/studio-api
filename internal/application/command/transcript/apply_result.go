@@ -35,33 +35,19 @@ type ApplyResultHandler struct {
 	media      domainmedia.WriteRepository
 	transcript domaintranscript.WriteRepository
 	outbox     port.OutboxRepository
+	clock      port.Clock
 }
 
 func NewApplyResultHandler(
 	media domainmedia.WriteRepository,
 	transcript domaintranscript.WriteRepository,
 	outbox port.OutboxRepository,
+	clock port.Clock,
 ) *ApplyResultHandler {
-	return &ApplyResultHandler{media: media, transcript: transcript, outbox: outbox}
+	return &ApplyResultHandler{media: media, transcript: transcript, outbox: outbox, clock: clock}
 }
 
 func (h *ApplyResultHandler) Handle(ctx context.Context, cmd ApplyResultCommand) error {
-	m, err := h.media.GetByID(ctx, cmd.MediaID)
-	if err != nil {
-		return err
-	}
-	if m == nil {
-		return errors.New("media not found")
-	}
-
-	step, err := h.media.GetStep(ctx, m.ID, domainmedia.StepTranscribe)
-	if err != nil {
-		return err
-	}
-	if step != nil && step.Status == domainmedia.StepStatusCompleted {
-		return nil
-	}
-
 	provider := cmd.Provider
 	if provider == "" {
 		provider = "assemblyai"
@@ -71,39 +57,54 @@ func (h *ApplyResultHandler) Handle(ctx context.Context, cmd ApplyResultCommand)
 	text := cmd.Text
 	jobID := cmd.ProviderJobID
 
-	tr := domaintranscript.New(m.ID)
-	tr.Provider = provider
-	tr.Status = domaintranscript.StatusCompleted
-	if lang != "" {
-		tr.Language = &lang
-	}
-	if text != "" {
-		tr.Text = &text
-	}
-	if jobID != "" {
-		tr.ProviderJobID = &jobID
-	}
-
-	words := make([]domaintranscript.Word, 0, len(cmd.Words))
-	for i, w := range cmd.Words {
-		if w.Text == "" || w.SourceEndMs < w.SourceStartMs {
-			continue
+	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+		m, err := h.media.GetByIDForUpdate(txCtx, cmd.MediaID)
+		if err != nil {
+			return err
 		}
-		words = append(words, domaintranscript.Word{
-			TranscriptID:  tr.ID,
-			WordIndex:     i,
-			Text:          w.Text,
-			SourceStartMs: w.SourceStartMs,
-			SourceEndMs:   w.SourceEndMs,
-			Confidence:    w.Confidence,
-			Speaker:       w.Speaker,
-		})
-	}
+		if m == nil {
+			return domainmedia.ErrNotFound
+		}
 
-	m.RecordTranscribed(cmd.WordsKey, lang)
-	asset := domainmedia.NewAsset(m.ID, domainmedia.AssetKindWords, cmd.WordsKey, nil, nil)
+		step, err := h.media.GetStep(txCtx, m.ID, domainmedia.StepTranscribe)
+		if err != nil {
+			return err
+		}
+		if step != nil && step.Status == domainmedia.StepStatusCompleted {
+			return nil
+		}
 
-	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+		tr := domaintranscript.New(h.clock, m.ID)
+		tr.Provider = provider
+		tr.Status = domaintranscript.StatusCompleted
+		if lang != "" {
+			tr.Language = &lang
+		}
+		if text != "" {
+			tr.Text = &text
+		}
+		if jobID != "" {
+			tr.ProviderJobID = &jobID
+		}
+
+		words := make([]domaintranscript.Word, 0, len(cmd.Words))
+		for i, w := range cmd.Words {
+			if w.Text == "" || w.SourceEndMs < w.SourceStartMs {
+				continue
+			}
+			words = append(words, domaintranscript.Word{
+				TranscriptID:  tr.ID,
+				WordIndex:     i,
+				Text:          w.Text,
+				SourceStartMs: w.SourceStartMs,
+				SourceEndMs:   w.SourceEndMs,
+				Confidence:    w.Confidence,
+				Speaker:       w.Speaker,
+			})
+		}
+
+		m.RecordTranscribed(h.clock, cmd.WordsKey, lang)
+		asset := domainmedia.NewAsset(h.clock, m.ID, domainmedia.AssetKindWords, cmd.WordsKey, nil, nil)
 		if err := h.transcript.Save(txCtx, tr); err != nil {
 			return err
 		}
@@ -116,7 +117,7 @@ func (h *ApplyResultHandler) Handle(ctx context.Context, cmd ApplyResultCommand)
 		if err := h.media.Update(txCtx, m); err != nil {
 			return err
 		}
-		if err := mediacmd.CompleteStep(txCtx, h.media, m.ID, domainmedia.StepTranscribe, now); err != nil {
+		if err := mediacmd.CompleteStep(txCtx, h.clock, h.media, m.ID, domainmedia.StepTranscribe, now); err != nil {
 			return err
 		}
 		return h.outbox.StoreEvents(txCtx, m.PullEvents())
@@ -124,5 +125,5 @@ func (h *ApplyResultHandler) Handle(ctx context.Context, cmd ApplyResultCommand)
 	if err != nil {
 		return errors.New("failed to apply transcript result")
 	}
-	return mediacmd.TryMarkMediaReady(ctx, h.media, h.outbox, cmd.MediaID)
+	return mediacmd.TryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

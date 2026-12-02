@@ -1,6 +1,7 @@
 package subtitlestyle
 
 import (
+	domainsubtitlestyle "go-api/internal/domain/subtitlestyle"
 	"context"
 	"errors"
 
@@ -10,7 +11,8 @@ import (
 )
 
 type DeleteCommand struct {
-	ID uuid.UUID
+	OwnerUserID uuid.UUID
+	ID          uuid.UUID
 }
 
 type DeleteHandler struct {
@@ -22,12 +24,12 @@ func NewDeleteHandler(repo domainstyle.WriteRepository) *DeleteHandler {
 }
 
 func (h *DeleteHandler) Handle(ctx context.Context, cmd DeleteCommand) error {
-	s, err := h.repo.GetByID(ctx, cmd.ID)
+	s, err := h.repo.GetByIDForOwner(ctx, cmd.ID, cmd.OwnerUserID)
 	if err != nil {
 		return err
 	}
 	if s == nil {
-		return errors.New("subtitle style not found")
+		return domainsubtitlestyle.ErrNotFound
 	}
 	if err := h.repo.Delete(ctx, cmd.ID); err != nil {
 		return errors.New("failed to delete subtitle style")

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,7 +14,9 @@ import (
 )
 
 func main() {
-	_ = godotenv.Load()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+
+		_ = godotenv.Load()
 	cfg, err := renderworker.LoadConfigFromEnv()
 	if err != nil {
 		log.Fatalf("config: %v", err)
@@ -21,7 +24,7 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if err := renderworker.Run(ctx, cfg); err != nil {
-		log.Printf("worker-render stopped: %v", err)
+		slog.Error("worker-render stopped", "err", err)
 		return
 	}
 }

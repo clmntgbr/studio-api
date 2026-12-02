@@ -3,7 +3,6 @@ package render
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"time"
 
 	mediacmd "go-api/internal/application/command/media"
@@ -21,6 +20,7 @@ type KickoffDeferredHandler struct {
 	media        domainmedia.WriteRepository
 	planDeps     queuedPlanDeps
 	jobs         port.JobPublisher
+	clock        port.Clock
 }
 
 func NewKickoffDeferredHandler(
@@ -29,6 +29,7 @@ func NewKickoffDeferredHandler(
 	media domainmedia.WriteRepository,
 	planDeps queuedPlanDeps,
 	jobs port.JobPublisher,
+	clock port.Clock,
 ) *KickoffDeferredHandler {
 	return &KickoffDeferredHandler{
 		rendersWrite: rendersWrite,
@@ -36,6 +37,7 @@ func NewKickoffDeferredHandler(
 		media:        media,
 		planDeps:     planDeps,
 		jobs:         jobs,
+		clock:        clock,
 	}
 }
 
@@ -48,7 +50,7 @@ func (h *KickoffDeferredHandler) Handle(ctx context.Context, mediaID uuid.UUID) 
 		return err
 	}
 	if m == nil {
-		return errors.New("media not found")
+		return domainmedia.ErrNotFound
 	}
 
 	renders, err := h.rendersRead.ListByMedia(ctx, mediaID)
@@ -96,7 +98,7 @@ func (h *KickoffDeferredHandler) Handle(ctx context.Context, mediaID uuid.UUID) 
 				return upErr
 			}
 			_ = syncBatchStatus(ctx, h.rendersWrite, r.BatchID, time.Now().UTC())
-			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.rendersWrite.HasInFlightByMedia, r.MediaFileID)
+			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.clock, h.media, h.rendersWrite.HasInFlightByMedia, r.MediaFileID)
 			continue
 		}
 
@@ -112,7 +114,7 @@ func (h *KickoffDeferredHandler) Handle(ctx context.Context, mediaID uuid.UUID) 
 			r.ErrorMessage = &msg
 			_ = h.rendersWrite.Update(ctx, r)
 			_ = syncBatchStatus(ctx, h.rendersWrite, r.BatchID, time.Now().UTC())
-			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.media, h.rendersWrite.HasInFlightByMedia, r.MediaFileID)
+			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.clock, h.media, h.rendersWrite.HasInFlightByMedia, r.MediaFileID)
 			continue
 		}
 		_ = syncBatchStatus(ctx, h.rendersWrite, r.BatchID, time.Now().UTC())

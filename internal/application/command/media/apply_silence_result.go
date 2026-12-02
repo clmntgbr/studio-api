@@ -27,59 +27,61 @@ type ApplySilenceResultHandler struct {
 	media      domainmedia.WriteRepository
 	detections domaindetection.WriteRepository
 	outbox     port.OutboxRepository
+	clock      port.Clock
 }
 
 func NewApplySilenceResultHandler(
 	media domainmedia.WriteRepository,
 	detections domaindetection.WriteRepository,
 	outbox port.OutboxRepository,
+	clock port.Clock,
 ) *ApplySilenceResultHandler {
-	return &ApplySilenceResultHandler{media: media, detections: detections, outbox: outbox}
+	return &ApplySilenceResultHandler{media: media, detections: detections, outbox: outbox, clock: clock}
 }
 
 func (h *ApplySilenceResultHandler) Handle(ctx context.Context, cmd ApplySilenceResultCommand) error {
-	m, err := h.media.GetByID(ctx, cmd.MediaID)
-	if err != nil {
-		return err
-	}
-	if m == nil {
-		return errors.New("media not found")
-	}
-
-	step, err := h.media.GetStep(ctx, m.ID, domainmedia.StepSilence)
-	if err != nil {
-		return err
-	}
-	if step != nil && cmd.Attempt > 0 && cmd.Attempt != EffectiveStepAttempt(step.Attempt) {
-		return nil // stale job for an older attempt
-	}
-	if step != nil && step.Status == domainmedia.StepStatusCompleted &&
-		(cmd.Attempt == 0 || cmd.Attempt == EffectiveStepAttempt(step.Attempt)) {
-		return nil
-	}
-	if step != nil && (step.Status == domainmedia.StepStatusCancelled ||
-		step.Status == domainmedia.StepStatusSkipped) {
-		return nil
-	}
-
-	items := make([]*domaindetection.Detection, 0, len(cmd.Intervals))
-	meta, _ := json.Marshal(map[string]any{
-		"noiseFloorDb":          cmd.NoiseFloorDb,
-		"calculatedThresholdDb": cmd.CalculatedThresholdDb,
-		"detectionsKey":         cmd.DetectionsKey,
-	})
-	for _, iv := range cmd.Intervals {
-		if iv.EndMs <= iv.StartMs {
-			continue
-		}
-		d := domaindetection.New(m.ID, domaindetection.KindSilence, iv.StartMs, iv.EndMs, "ffmpeg.silencedetect", meta)
-		items = append(items, d)
-	}
-
-	m.RecordDetectionsUpdated(string(domaindetection.KindSilence))
 	now := time.Now().UTC()
 
-	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+		m, err := h.media.GetByIDForUpdate(txCtx, cmd.MediaID)
+		if err != nil {
+			return err
+		}
+		if m == nil {
+			return domainmedia.ErrNotFound
+		}
+
+		step, err := h.media.GetStep(txCtx, m.ID, domainmedia.StepSilence)
+		if err != nil {
+			return err
+		}
+		if step != nil && cmd.Attempt > 0 && cmd.Attempt != EffectiveStepAttempt(step.Attempt) {
+			return nil // stale job for an older attempt
+		}
+		if step != nil && step.Status == domainmedia.StepStatusCompleted &&
+			(cmd.Attempt == 0 || cmd.Attempt == EffectiveStepAttempt(step.Attempt)) {
+			return nil
+		}
+		if step != nil && (step.Status == domainmedia.StepStatusCancelled ||
+			step.Status == domainmedia.StepStatusSkipped) {
+			return nil
+		}
+
+		items := make([]*domaindetection.Detection, 0, len(cmd.Intervals))
+		meta, _ := json.Marshal(map[string]any{
+			"noiseFloorDb":          cmd.NoiseFloorDb,
+			"calculatedThresholdDb": cmd.CalculatedThresholdDb,
+			"detectionsKey":         cmd.DetectionsKey,
+		})
+		for _, iv := range cmd.Intervals {
+			if iv.EndMs <= iv.StartMs {
+				continue
+			}
+			d := domaindetection.New(h.clock, m.ID, domaindetection.KindSilence, iv.StartMs, iv.EndMs, "ffmpeg.silencedetect", meta)
+			items = append(items, d)
+		}
+
+		m.RecordDetectionsUpdated(h.clock, string(domaindetection.KindSilence))
 		if err := h.detections.DeleteByMediaAndKind(txCtx, m.ID, domaindetection.KindSilence); err != nil {
 			return err
 		}
@@ -89,7 +91,7 @@ func (h *ApplySilenceResultHandler) Handle(ctx context.Context, cmd ApplySilence
 		if err := h.media.Update(txCtx, m); err != nil {
 			return err
 		}
-		if err := completeStep(txCtx, h.media, m.ID, domainmedia.StepSilence, now); err != nil {
+		if err := completeStep(txCtx, h.clock, h.media, m.ID, domainmedia.StepSilence, now); err != nil {
 			return err
 		}
 		return h.outbox.StoreEvents(txCtx, m.PullEvents())
@@ -97,5 +99,5 @@ func (h *ApplySilenceResultHandler) Handle(ctx context.Context, cmd ApplySilence
 	if err != nil {
 		return errors.New("failed to apply silence result")
 	}
-	return tryMarkMediaReady(ctx, h.media, h.outbox, cmd.MediaID)
+	return tryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

@@ -13,7 +13,8 @@ import (
 )
 
 type ReanalyzeCommand struct {
-	MediaID uuid.UUID
+	OwnerUserID uuid.UUID
+	MediaID     uuid.UUID
 	Steps   []string // empty = silence only when threshold-related
 }
 
@@ -22,6 +23,7 @@ type ReanalyzeHandler struct {
 	detections domaindetection.WriteRepository
 	outbox     port.OutboxRepository
 	jobs       port.JobPublisher
+	clock      port.Clock
 }
 
 func NewReanalyzeHandler(
@@ -29,22 +31,21 @@ func NewReanalyzeHandler(
 	detections domaindetection.WriteRepository,
 	outbox port.OutboxRepository,
 	jobs port.JobPublisher,
+	clock port.Clock,
 ) *ReanalyzeHandler {
 	return &ReanalyzeHandler{
 		media:      media,
 		detections: detections,
 		outbox:     outbox,
 		jobs:       jobs,
+		clock:      clock,
 	}
 }
 
 func (h *ReanalyzeHandler) Handle(ctx context.Context, cmd ReanalyzeCommand) error {
-	m, err := h.media.GetByID(ctx, cmd.MediaID)
+	m, err := RequireOwned(ctx, h.media, cmd.MediaID, cmd.OwnerUserID)
 	if err != nil {
 		return err
-	}
-	if m == nil {
-		return errors.New("media not found")
 	}
 	if !m.Editable() && m.Status != domainmedia.StatusProcessing {
 		// Allow re-entry while already processing; block uploading/fetching/failed/rendering.
@@ -57,7 +58,7 @@ func (h *ReanalyzeHandler) Handle(ctx context.Context, cmd ReanalyzeCommand) err
 	}
 
 	// Pipeline work again — leave ready/rendering until steps complete.
-	if err := MarkMediaProcessing(ctx, h.media, m.ID); err != nil {
+	if err := MarkMediaProcessing(ctx, h.clock, h.media, m.ID); err != nil {
 		return err
 	}
 	// Reload after status change.
@@ -100,7 +101,7 @@ func (h *ReanalyzeHandler) requeueSilence(ctx context.Context, m *domainmedia.Me
 		return err
 	}
 	if cfg == nil {
-		cfg = domainmedia.DefaultConfiguration(m.ID)
+		cfg = domainmedia.DefaultConfiguration(h.clock, m.ID)
 	}
 	if !cfg.SilenceEnabled {
 		// Clear silence cuts, invalidate in-flight jobs, rebuild immediately.
@@ -127,7 +128,7 @@ func (h *ReanalyzeHandler) requeueSilence(ctx context.Context, m *domainmedia.Me
 		return err
 	}
 	if step == nil {
-		step = domainmedia.NewProcessingStep(m.ID, domainmedia.StepSilence)
+		step = domainmedia.NewProcessingStep(h.clock, m.ID, domainmedia.StepSilence)
 		step.Status = domainmedia.StepStatusQueued
 		step.QueuedAt = &now
 		step.Attempt = 1
@@ -164,7 +165,7 @@ func (h *ReanalyzeHandler) requeueText(ctx context.Context, m *domainmedia.Media
 		return err
 	}
 	if cfg == nil {
-		cfg = domainmedia.DefaultConfiguration(m.ID)
+		cfg = domainmedia.DefaultConfiguration(h.clock, m.ID)
 	}
 
 	var clearKinds []domaindetection.Kind
@@ -216,7 +217,7 @@ func (h *ReanalyzeHandler) requeueText(ctx context.Context, m *domainmedia.Media
 		return err
 	}
 	if step == nil {
-		step = domainmedia.NewProcessingStep(m.ID, domainmedia.StepText)
+		step = domainmedia.NewProcessingStep(h.clock, m.ID, domainmedia.StepText)
 		step.Status = domainmedia.StepStatusQueued
 		step.QueuedAt = &now
 		step.Attempt = 1
@@ -261,9 +262,9 @@ func (h *ReanalyzeHandler) clearDetectionsAndCancelStep(
 		return err
 	}
 	if m == nil {
-		return errors.New("media not found")
+		return domainmedia.ErrNotFound
 	}
-	m.RecordDetectionsUpdated(eventKind)
+	m.RecordDetectionsUpdated(h.clock, eventKind)
 	now := time.Now().UTC()
 	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
 		for _, k := range clearKinds {
@@ -276,7 +277,7 @@ func (h *ReanalyzeHandler) clearDetectionsAndCancelStep(
 			return err
 		}
 		if step == nil {
-			step = domainmedia.NewProcessingStep(m.ID, stepKind)
+			step = domainmedia.NewProcessingStep(h.clock, m.ID, stepKind)
 			step.Status = domainmedia.StepStatusCancelled
 			step.Attempt = 1
 			step.Progress = 1
@@ -306,7 +307,7 @@ func (h *ReanalyzeHandler) clearDetectionsAndCancelStep(
 	if err != nil {
 		return err
 	}
-	return tryMarkMediaReady(ctx, h.media, h.outbox, mediaID)
+	return tryMarkMediaReady(ctx, h.clock, h.media, h.outbox, mediaID)
 }
 
 func (h *ReanalyzeHandler) requeueLLM(ctx context.Context, m *domainmedia.MediaFile) error {
@@ -323,7 +324,7 @@ func (h *ReanalyzeHandler) requeueLLM(ctx context.Context, m *domainmedia.MediaF
 		return err
 	}
 	if step == nil {
-		step = domainmedia.NewProcessingStep(m.ID, domainmedia.StepLLM)
+		step = domainmedia.NewProcessingStep(h.clock, m.ID, domainmedia.StepLLM)
 		step.Status = domainmedia.StepStatusQueued
 		step.QueuedAt = &now
 		step.Attempt = 1
@@ -368,7 +369,7 @@ func (h *ReanalyzeHandler) requeueScenes(ctx context.Context, m *domainmedia.Med
 		return err
 	}
 	if step == nil {
-		step = domainmedia.NewProcessingStep(m.ID, domainmedia.StepScenes)
+		step = domainmedia.NewProcessingStep(h.clock, m.ID, domainmedia.StepScenes)
 		step.Status = domainmedia.StepStatusQueued
 		step.QueuedAt = &now
 		step.Attempt = 1
@@ -409,7 +410,7 @@ func (h *ReanalyzeHandler) requeueReframe(ctx context.Context, m *domainmedia.Me
 		return err
 	}
 	if step == nil {
-		step = domainmedia.NewProcessingStep(m.ID, domainmedia.StepReframe)
+		step = domainmedia.NewProcessingStep(h.clock, m.ID, domainmedia.StepReframe)
 		step.Status = domainmedia.StepStatusQueued
 		step.QueuedAt = &now
 		step.Attempt = 1

@@ -3,8 +3,10 @@ package subtitlestyletest
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
+	domainsubtitlestyle "go-api/internal/domain/subtitlestyle"
 	"go-api/internal/interfaces/http/testutil"
 )
 
@@ -93,7 +95,7 @@ func TestSubtitleStyleHandler_GetByID_InvalidID(t *testing.T) {
 }
 
 func TestSubtitleStyleHandler_GetByID_NotFound(t *testing.T) {
-	get := &mockGet{err: errors.New("subtitle style not found")}
+	get := &mockGet{err: domainsubtitlestyle.ErrNotFound}
 	app := mount(nil, nil, nil, get, nil, true)
 	req, _ := testutil.JSONRequest(http.MethodGet, "/api/subtitle-styles/"+testStyleID.String(), nil)
 	resp, err := app.Test(req)
@@ -147,6 +149,25 @@ func TestSubtitleStyleHandler_Create_Unauthorized(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("status=%d", resp.StatusCode)
+	}
+}
+
+func TestSubtitleStyleHandler_Create_InvalidSettings(t *testing.T) {
+	create := &mockCreate{}
+	app := mount(create, nil, nil, nil, nil, true)
+	body := validCreateBody()
+	body["settings"] = map[string]string{"blob": strings.Repeat("a", 17*1024)}
+	req, _ := testutil.JSONRequest(http.MethodPost, "/api/subtitle-styles", body)
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status=%d", resp.StatusCode)
+	}
+	if create.calls != 0 {
+		t.Fatalf("create called %d times", create.calls)
 	}
 }
 
@@ -252,7 +273,7 @@ func TestSubtitleStyleHandler_Update_InvalidID(t *testing.T) {
 }
 
 func TestSubtitleStyleHandler_Update_NotFound(t *testing.T) {
-	update := &mockUpdate{err: errors.New("subtitle style not found")}
+	update := &mockUpdate{err: domainsubtitlestyle.ErrNotFound}
 	app := mount(nil, update, nil, nil, nil, true)
 	req, _ := testutil.JSONRequest(http.MethodPatch, "/api/subtitle-styles/"+testStyleID.String(), map[string]any{"name": "x"})
 	resp, err := app.Test(req)
@@ -337,7 +358,7 @@ func TestSubtitleStyleHandler_Delete_InvalidID(t *testing.T) {
 }
 
 func TestSubtitleStyleHandler_Delete_NotFound(t *testing.T) {
-	del := &mockDelete{err: errors.New("subtitle style not found")}
+	del := &mockDelete{err: domainsubtitlestyle.ErrNotFound}
 	app := mount(nil, nil, del, nil, nil, true)
 	req, _ := testutil.JSONRequest(http.MethodDelete, "/api/subtitle-styles/"+testStyleID.String(), nil)
 	resp, err := app.Test(req)

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -27,6 +27,7 @@ type ProgressConsumer struct {
 	renderRepo domainrender.WriteRepository
 	steps      domainmedia.WriteRepository
 	publisher  *realtime.Publisher
+	clock      port.Clock
 }
 
 func NewProgressConsumer(
@@ -34,12 +35,14 @@ func NewProgressConsumer(
 	renderRepo domainrender.WriteRepository,
 	steps domainmedia.WriteRepository,
 	transport port.RealtimePublisher,
+	clock port.Clock,
 ) *ProgressConsumer {
 	return &ProgressConsumer{
 		url:        rabbitURL,
 		renderRepo: renderRepo,
 		steps:      steps,
 		publisher:  realtime.NewPublisher(transport),
+		clock:      clock,
 	}
 }
 
@@ -74,7 +77,7 @@ func (c *ProgressConsumer) Start(ctx context.Context) error {
 		return err
 	}
 
-	log.Println("studio progress consumer started (q.progress)")
+	slog.Info("studio progress consumer started", "queue", "q.progress")
 	for {
 		select {
 		case <-ctx.Done():
@@ -108,7 +111,7 @@ func (c *ProgressConsumer) handle(ctx context.Context, d amqp.Delivery) error {
 
 	if c.steps != nil {
 		if kind, ok := progressStepKind(stepName); ok {
-			_ = mediacmd.MarkStepRunning(ctx, c.steps, corrID, kind, time.Now().UTC())
+			_ = mediacmd.MarkStepRunning(ctx, c.clock, c.steps, corrID, kind, time.Now().UTC())
 		}
 	}
 	return c.publisher.ToMedia(ctx, realtime.EntityMedia, realtime.ActionProgress, corrID.String(), map[string]any{
@@ -178,7 +181,7 @@ func (c *ProgressConsumer) handleRenderProgress(ctx context.Context, renderID uu
 		return nil
 	}
 	if c.steps != nil {
-		_ = mediacmd.MarkStepRunningProgress(ctx, c.steps, mediaID, domainmedia.StepRender, time.Now().UTC(), batchPct)
+		_ = mediacmd.MarkStepRunningProgress(ctx, c.clock, c.steps, mediaID, domainmedia.StepRender, time.Now().UTC(), batchPct)
 		_ = c.publisher.ToMedia(ctx, realtime.EntityMedia, realtime.ActionProgress, mediaID.String(), map[string]any{
 			"mediaId": mediaID.String(),
 			"step":    string(domainmedia.StepRender),

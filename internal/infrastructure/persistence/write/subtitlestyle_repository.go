@@ -44,6 +44,18 @@ func (r *subtitleStyleWriteRepository) GetByID(ctx context.Context, id uuid.UUID
 	return subtitleStyleDomainFromModel(&model), nil
 }
 
+func (r *subtitleStyleWriteRepository) GetByIDForOwner(ctx context.Context, id, ownerUserID uuid.UUID) (*domainstyle.Style, error) {
+	var model SubtitleStyleModel
+	err := DBWithContext(ctx, r.db).First(&model, "id = ? AND owner_user_id = ?", id, ownerUserID).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return subtitleStyleDomainFromModel(&model), nil
+}
+
 func subtitleStyleModelFromDomain(s *domainstyle.Style) *SubtitleStyleModel {
 	settings := s.Settings
 	if len(settings) == 0 {
@@ -56,6 +68,7 @@ func subtitleStyleModelFromDomain(s *domainstyle.Style) *SubtitleStyleModel {
 	}
 	return &SubtitleStyleModel{
 		ID:             s.ID,
+		OwnerUserID:    s.OwnerUserID,
 		Name:           s.Name,
 		FontFamily:     s.FontFamily,
 		FontSize:       s.FontSize,
@@ -83,6 +96,7 @@ func subtitleStyleDomainFromModel(m *SubtitleStyleModel) *domainstyle.Style {
 	}
 	return &domainstyle.Style{
 		ID:             m.ID,
+		OwnerUserID:    m.OwnerUserID,
 		Name:           m.Name,
 		FontFamily:     m.FontFamily,
 		FontSize:       m.FontSize,

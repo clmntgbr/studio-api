@@ -7,5 +7,5 @@ import (
 )
 
 type realtimeConnectionCreator interface {
-	CreateConnectionInfo(userID uuid.UUID) (port.RealtimeConnection, error)
+	CreateConnectionInfo(userID uuid.UUID, mediaID *uuid.UUID) (port.RealtimeConnection, error)
 }

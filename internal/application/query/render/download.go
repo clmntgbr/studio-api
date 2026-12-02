@@ -9,6 +9,8 @@ import (
 	"path"
 	"strings"
 
+	rendercmd "go-api/internal/application/command/render"
+	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 	domainrender "go-api/internal/domain/render"
 
@@ -16,6 +18,7 @@ import (
 )
 
 type DownloadQuery struct {
+	OwnerUserID uuid.UUID
 	// ID is a render_batch id (preferred) or legacy encode id.
 	ID          uuid.UUID
 	Part        int // 0 = auto (single file or zip); 1..N = flat index across batch keys
@@ -29,23 +32,29 @@ type DownloadResult struct {
 
 type DownloadHandler struct {
 	repo         domainrender.ReadRepository
+	media        domainmedia.WriteRepository
 	storage      port.ObjectStorage
 	renderBucket string
 }
 
 func NewDownloadHandler(
 	repo domainrender.ReadRepository,
+	media domainmedia.WriteRepository,
 	storage port.ObjectStorage,
 	renderBucket string,
 ) *DownloadHandler {
 	return &DownloadHandler{
 		repo:         repo,
+		media:        media,
 		storage:      storage,
 		renderBucket: renderBucket,
 	}
 }
 
 func (h *DownloadHandler) Handle(ctx context.Context, q DownloadQuery) (*DownloadResult, error) {
+	if err := h.assertOwned(ctx, q.ID, q.OwnerUserID); err != nil {
+		return nil, err
+	}
 	keys, label, err := h.resolveKeys(ctx, q.ID)
 	if err != nil {
 		return nil, err
@@ -57,7 +66,7 @@ func (h *DownloadHandler) Handle(ctx context.Context, q DownloadQuery) (*Downloa
 	// Explicit part request: always a single object (flat index over batch keys).
 	if q.Part > 0 {
 		if q.Part > len(keys) {
-			return nil, errors.New("render part not found")
+			return nil, domainrender.ErrNotFound
 		}
 		filename := fmt.Sprintf("%s-part-%02d.mp4", label, q.Part)
 		return h.openObject(ctx, keys[q.Part-1], filename, q.RangeHeader)
@@ -76,6 +85,17 @@ func (h *DownloadHandler) Handle(ctx context.Context, q DownloadQuery) (*Downloa
 		Stream:   stream,
 		Filename: fmt.Sprintf("%s.zip", label),
 	}, nil
+}
+
+func (h *DownloadHandler) assertOwned(ctx context.Context, id, owner uuid.UUID) error {
+	if batch, err := h.repo.GetBatchByID(ctx, id); err != nil {
+		return err
+	} else if batch != nil {
+		_, err := rendercmd.RequireBatchOwned(ctx, h.media, h.repo, id, owner)
+		return err
+	}
+	_, err := rendercmd.RequireRenderOwned(ctx, h.media, h.repo, id, owner)
+	return err
 }
 
 // resolveKeys loads a batch (or legacy encode) and collects all completed output keys.
@@ -107,7 +127,7 @@ func (h *DownloadHandler) resolveKeys(ctx context.Context, id uuid.UUID) ([]stri
 		return nil, "", err
 	}
 	if r == nil {
-		return nil, "", errors.New("render not found")
+		return nil, "", domainrender.ErrNotFound
 	}
 	if r.Status != domainrender.StatusCompleted {
 		return nil, "", errors.New("render is not ready")

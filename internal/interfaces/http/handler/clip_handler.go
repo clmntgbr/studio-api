@@ -8,6 +8,7 @@ import (
 	queryclip "go-api/internal/application/query/clip"
 	queryllm "go-api/internal/application/query/llmartifact"
 	httpctx "go-api/internal/interfaces/http/context"
+	"go-api/internal/interfaces/http/httperr"
 	"go-api/internal/interfaces/http/presenter"
 	"go-api/internal/interfaces/http/validation"
 
@@ -76,14 +77,15 @@ type renderClipBody struct {
 var defaultVerticalPresetID = uuid.MustParse("01960000-0000-7000-8000-0000000000a2")
 
 func (h *ClipHandler) ListByMedia(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	mediaID, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid media id"})
 	}
-	items, err := h.listHandler.Handle(c.Context(), queryclip.ListQuery{MediaID: mediaID})
+	items, err := h.listHandler.Handle(c.Context(), queryclip.ListQuery{MediaID: mediaID, OwnerUserID: user.ID})
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to list clips"})
 	}
@@ -92,14 +94,15 @@ func (h *ClipHandler) ListByMedia(c fiber.Ctx) error {
 
 // NumberedPack returns selected clips as a CapCut-style 001.mp4, 002.mp4… manifest.
 func (h *ClipHandler) NumberedPack(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	mediaID, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid media id"})
 	}
-	items, err := h.listHandler.Handle(c.Context(), queryclip.ListQuery{MediaID: mediaID})
+	items, err := h.listHandler.Handle(c.Context(), queryclip.ListQuery{MediaID: mediaID, OwnerUserID: user.ID})
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to list clips"})
 	}
@@ -114,7 +117,8 @@ func (h *ClipHandler) NumberedPack(c fiber.Ctx) error {
 }
 
 func (h *ClipHandler) Create(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	mediaID, err := uuid.Parse(c.Params("id"))
@@ -130,13 +134,14 @@ func (h *ClipHandler) Create(c fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "mediaFileId must match media id in path"})
 	}
 	out, err := h.createHandler.Handle(c.Context(), cmdclip.CreateCommand{
+		OwnerUserID:   user.ID,
 		MediaFileID:   mediaID,
 		SourceStartMs: body.SourceStartMs,
 		SourceEndMs:   body.SourceEndMs,
 		Title:         body.Title,
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if httperr.IsNotFound(err) {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": err.Error()})
 		}
 		if strings.Contains(err.Error(), "must be") {
@@ -148,7 +153,8 @@ func (h *ClipHandler) Create(c fiber.Ctx) error {
 }
 
 func (h *ClipHandler) Update(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	id, err := uuid.Parse(c.Params("id"))
@@ -160,6 +166,7 @@ func (h *ClipHandler) Update(c fiber.Ctx) error {
 		return err
 	}
 	out, err := h.updateHandler.Handle(c.Context(), cmdclip.UpdateCommand{
+		OwnerUserID:   user.ID,
 		ClipID:        id,
 		Selected:      body.Selected,
 		SourceStartMs: body.SourceStartMs,
@@ -169,8 +176,8 @@ func (h *ClipHandler) Update(c fiber.Ctx) error {
 		Hashtags:      body.Hashtags,
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Clip not found"})
+		if httperr.NotFoundOr500(c, err, "Clip not found") {
+			return nil
 		}
 		if strings.Contains(err.Error(), "media is not editable") || strings.Contains(err.Error(), "media is not ready") {
 			return c.Status(fiber.StatusConflict).JSON(fiber.Map{"message": err.Error()})
@@ -184,7 +191,8 @@ func (h *ClipHandler) Update(c fiber.Ctx) error {
 }
 
 func (h *ClipHandler) Analyze(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	mediaID, err := uuid.Parse(c.Params("id"))
@@ -207,9 +215,10 @@ func (h *ClipHandler) Analyze(c fiber.Ctx) error {
 		}
 	}
 	if err := h.analyzeHandler.Handle(c.Context(), cmdclip.AnalyzeCommand{
-		MediaID: mediaID,
+		OwnerUserID: user.ID,
+		MediaID:     mediaID,
 	}); err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if httperr.IsNotFound(err) {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": err.Error()})
 		}
 		if strings.Contains(err.Error(), "not ready") {
@@ -221,7 +230,8 @@ func (h *ClipHandler) Analyze(c fiber.Ctx) error {
 }
 
 func (h *ClipHandler) Render(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	clipID, err := uuid.Parse(c.Params("id"))
@@ -245,14 +255,15 @@ func (h *ClipHandler) Render(c fiber.Ctx) error {
 	}
 	burnSubs := body.BurnSubtitles != nil && *body.BurnSubtitles
 	force := body.Force != nil && *body.Force
-	clip, err := h.getHandler.Handle(c.Context(), queryclip.GetQuery{ID: clipID})
+	clip, err := h.getHandler.Handle(c.Context(), queryclip.GetQuery{ID: clipID, OwnerUserID: user.ID})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "Clip not found"})
+		if httperr.NotFoundOr500(c, err, "Clip not found") {
+			return nil
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to load clip"})
 	}
 	r, err := h.renderHandler.Handle(c.Context(), cmdrender.CreateCommand{
+		OwnerUserID:     user.ID,
 		MediaID:         clip.MediaFileID,
 		PresetID:        presetID,
 		Kind:            "clip",
@@ -265,7 +276,7 @@ func (h *ClipHandler) Render(c fiber.Ctx) error {
 		if strings.Contains(err.Error(), "must be validated") {
 			return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"message": err.Error()})
 		}
-		if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "not ready") || strings.Contains(err.Error(), "no overlapping") || strings.Contains(err.Error(), "no segments") {
+		if httperr.IsNotFound(err) || strings.Contains(err.Error(), "not ready") || strings.Contains(err.Error(), "no overlapping") || strings.Contains(err.Error(), "no segments") {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": err.Error()})
 		}
 		if strings.Contains(err.Error(), "must be") || strings.Contains(err.Error(), "required") {
@@ -277,7 +288,8 @@ func (h *ClipHandler) Render(c fiber.Ctx) error {
 }
 
 func (h *ClipHandler) ListArtifactsByMedia(c fiber.Ctx) error {
-	if _, err := httpctx.GetUser(c); err != nil {
+	user, err := httpctx.GetUser(c)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"message": "Unauthorized"})
 	}
 	mediaID, err := uuid.Parse(c.Params("id"))
@@ -285,7 +297,7 @@ func (h *ClipHandler) ListArtifactsByMedia(c fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid media id"})
 	}
 	kind := c.Query("kind")
-	items, err := h.artifactsHandler.Handle(c.Context(), queryllm.ListQuery{MediaID: mediaID, Kind: kind})
+	items, err := h.artifactsHandler.Handle(c.Context(), queryllm.ListQuery{MediaID: mediaID, OwnerUserID: user.ID, Kind: kind})
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to list LLM artifacts"})
 	}

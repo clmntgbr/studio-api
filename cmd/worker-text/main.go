@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,7 +14,9 @@ import (
 )
 
 func main() {
-	_ = godotenv.Load()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+
+		_ = godotenv.Load()
 	cfg, err := textdetect.LoadConfigFromEnv()
 	if err != nil {
 		log.Fatalf("config: %v", err)
@@ -23,7 +26,7 @@ func main() {
 	defer cancel()
 
 	if err := textdetect.Run(ctx, cfg); err != nil {
-		log.Printf("worker-text stopped: %v", err)
+		slog.Error("worker-text stopped", "err", err)
 		return
 	}
 }

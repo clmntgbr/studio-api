@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -132,7 +133,7 @@ func Run(ctx context.Context, cfg Config) error {
 func handle(ctx context.Context, bus *topology.Bus, store *s3store.Client, cfg Config, d amqp.Delivery) error {
 	msg, err := envelope.Parse(d.Body)
 	if err != nil {
-		_ = bus.Nack(d)
+		logNackErr("silence", bus.Nack(d))
 		return err
 	}
 	var req jobPayload
@@ -157,7 +158,7 @@ func handle(ctx context.Context, bus *topology.Bus, store *s3store.Client, cfg C
 		return finish(ctx, bus, d, msg, false, nil, "DOWNLOAD", err.Error(), true)
 	}
 
-	_ = publishProgress(ctx, bus, msg, 10, "detect", "Measuring noise floor")
+	logProgressErr("silence", publishProgress(ctx, bus, msg, 10, "detect", "Measuring noise floor"))
 	result, err := pipeline.DetectSilence(ctx, local, req.ThresholdMode, req.SilenceThresholdDB, req.NoiseFloorOffsetDb)
 	if err != nil {
 		return finish(ctx, bus, d, msg, false, nil, "SILENCE", err.Error(), false)
@@ -172,12 +173,12 @@ func handle(ctx context.Context, bus *topology.Bus, store *s3store.Client, cfg C
 	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
 		return finish(ctx, bus, d, msg, false, nil, "WRITE", err.Error(), true)
 	}
-	_ = publishProgress(ctx, bus, msg, 80, "upload", "Uploading silence detections")
+	logProgressErr("silence", publishProgress(ctx, bus, msg, 80, "upload", "Uploading silence detections"))
 	if err := store.UploadFile(ctx, cfg.MediaBucket, detectionsKey, tmp, "application/json"); err != nil {
 		return finish(ctx, bus, d, msg, false, nil, "UPLOAD", err.Error(), true)
 	}
 
-	_ = publishProgress(ctx, bus, msg, 100, "done", "Silence detection completed")
+	logProgressErr("silence", publishProgress(ctx, bus, msg, 100, "done", "Silence detection completed"))
 	return finish(ctx, bus, d, msg, true, map[string]any{
 		"detectionsKey":         detectionsKey,
 		"noiseFloorDb":          result.NoiseFloorDb,
@@ -193,11 +194,11 @@ func finish(ctx context.Context, bus *topology.Bus, d amqp.Delivery, msg *envelo
 	}
 	m, body, err := envelope.NewResult("silence", corr, msg.MessageID, msg.Attempt, ok, output, code, errMsg, retryable)
 	if err != nil {
-		_ = bus.Nack(d)
+		logNackErr("silence", bus.Nack(d))
 		return err
 	}
 	if err := bus.PublishResult(ctx, envelope.ResultRoutingKey("silence", ok), body, m.MessageID, corr); err != nil {
-		_ = bus.Nack(d)
+		logNackErr("silence", bus.Nack(d))
 		return err
 	}
 	return bus.Ack(d)
@@ -209,6 +210,18 @@ func publishProgress(ctx context.Context, bus *topology.Bus, msg *envelope.Messa
 		return err
 	}
 	return bus.PublishProgress(ctx, body, m.MessageID, msg.CorrelationID)
+}
+
+func logNackErr(worker string, err error) {
+	if err != nil {
+		slog.Warn("message nack failed", "worker", worker, "err", err)
+	}
+}
+
+func logProgressErr(worker string, err error) {
+	if err != nil {
+		slog.Warn("publish progress failed", "worker", worker, "err", err)
+	}
 }
 
 func envOr(k, def string) string {

@@ -1,6 +1,7 @@
 package subtitlestyle
 
 import (
+	domainsubtitlestyle "go-api/internal/domain/subtitlestyle"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 )
 
 type UpdateCommand struct {
+	OwnerUserID    uuid.UUID
 	ID             uuid.UUID
 	Name           *string
 	FontFamily     *string
@@ -35,12 +37,12 @@ func NewUpdateHandler(repo domainstyle.WriteRepository) *UpdateHandler {
 }
 
 func (h *UpdateHandler) Handle(ctx context.Context, cmd UpdateCommand) (*domainstyle.Style, error) {
-	s, err := h.repo.GetByID(ctx, cmd.ID)
+	s, err := h.repo.GetByIDForOwner(ctx, cmd.ID, cmd.OwnerUserID)
 	if err != nil {
 		return nil, err
 	}
 	if s == nil {
-		return nil, errors.New("subtitle style not found")
+		return nil, domainsubtitlestyle.ErrNotFound
 	}
 	if cmd.Name != nil {
 		if *cmd.Name == "" {

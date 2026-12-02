@@ -19,14 +19,16 @@ type EnqueueTextHandler struct {
 	jobs   port.JobPublisher
 	media  domainmedia.WriteRepository
 	outbox port.OutboxRepository
+	clock  port.Clock
 }
 
 func NewEnqueueTextHandler(
 	jobs port.JobPublisher,
 	media domainmedia.WriteRepository,
 	outbox port.OutboxRepository,
+	clock port.Clock,
 ) *EnqueueTextHandler {
-	return &EnqueueTextHandler{jobs: jobs, media: media, outbox: outbox}
+	return &EnqueueTextHandler{jobs: jobs, media: media, outbox: outbox, clock: clock}
 }
 
 func (h *EnqueueTextHandler) Handle(ctx context.Context, payload []byte) error {
@@ -46,21 +48,21 @@ func (h *EnqueueTextHandler) Handle(ctx context.Context, payload []byte) error {
 		return messaging.Retryable(err)
 	}
 	if cfg == nil {
-		cfg = domainmedia.DefaultConfiguration(mediaID)
+		cfg = domainmedia.DefaultConfiguration(h.clock, mediaID)
 	}
 	now := time.Now().UTC()
 	if !mediacmd.TextDetectionEnabled(cfg) {
 		// Optional step — skip + re-evaluate ready (llm may already be done).
-		if err := mediacmd.SkipStep(ctx, h.media, mediaID, domainmedia.StepText, now); err != nil {
+		if err := mediacmd.SkipStep(ctx, h.clock, h.media, mediaID, domainmedia.StepText, now); err != nil {
 			return messaging.Retryable(err)
 		}
-		if err := mediacmd.TryMarkMediaReady(ctx, h.media, h.outbox, mediaID); err != nil {
+		if err := mediacmd.TryMarkMediaReady(ctx, h.clock, h.media, h.outbox, mediaID); err != nil {
 			return messaging.Retryable(err)
 		}
 		return nil
 	}
 	lang := evt.Language
-	if err := mediacmd.QueueStep(ctx, h.media, mediaID, domainmedia.StepText, now); err != nil {
+	if err := mediacmd.QueueStep(ctx, h.clock, h.media, mediaID, domainmedia.StepText, now); err != nil {
 		return messaging.Retryable(err)
 	}
 	attempt := 1

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	domainmedia "go-api/internal/domain/media"
+	appclock "go-api/internal/infrastructure/clock"
 
 	"github.com/google/uuid"
 )
@@ -34,6 +35,12 @@ func (f *fakeMediaReframe) UpdateFromStatuses(context.Context, *domainmedia.Medi
 }
 func (f *fakeMediaReframe) GetByID(context.Context, uuid.UUID) (*domainmedia.MediaFile, error) {
 	return f.m, nil
+}
+func (f *fakeMediaReframe) GetByIDForOwner(ctx context.Context, id, _ uuid.UUID) (*domainmedia.MediaFile, error) {
+	return f.GetByID(ctx, id)
+}
+func (f *fakeMediaReframe) GetByIDForUpdate(ctx context.Context, id uuid.UUID) (*domainmedia.MediaFile, error) {
+	return f.GetByID(ctx, id)
 }
 func (f *fakeMediaReframe) Delete(context.Context, uuid.UUID) error { panic("unused") }
 func (f *fakeMediaReframe) SaveAsset(context.Context, *domainmedia.Asset) error {
@@ -72,7 +79,7 @@ func TestApplyReframeResultHandler_callsKickoffAfterSuccess(t *testing.T) {
 	mediaID := uuid.New()
 	kickoff := &recordingKickoff{}
 	media := &fakeMediaReframe{m: &domainmedia.MediaFile{ID: mediaID}}
-	h := NewApplyReframeResultHandler(media, kickoff)
+	h := NewApplyReframeResultHandler(media, kickoff, appclock.RealClock{})
 
 	if err := h.Handle(ctx, ApplyReframeResultCommand{
 		MediaID:     mediaID,
@@ -97,7 +104,7 @@ func TestApplyReframeResultHandler_kickoffWhenStepAlreadyCompleted(t *testing.T)
 			Status:      domainmedia.StepStatusCompleted,
 		},
 	}
-	h := NewApplyReframeResultHandler(media, kickoff)
+	h := NewApplyReframeResultHandler(media, kickoff, appclock.RealClock{})
 
 	if err := h.Handle(ctx, ApplyReframeResultCommand{
 		MediaID:     mediaID,

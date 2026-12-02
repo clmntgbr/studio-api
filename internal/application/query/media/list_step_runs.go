@@ -9,7 +9,8 @@ import (
 )
 
 type ListStepRunsQuery struct {
-	MediaID uuid.UUID
+	OwnerUserID uuid.UUID
+	MediaID     uuid.UUID
 }
 
 type ListStepRunsResult struct {
@@ -26,6 +27,11 @@ func NewListStepRunsHandler(repo domainmedia.ReadRepository) *ListStepRunsHandle
 }
 
 func (h *ListStepRunsHandler) Handle(ctx context.Context, q ListStepRunsQuery) (*ListStepRunsResult, error) {
+	if view, err := h.repo.FindByID(ctx, q.MediaID, q.OwnerUserID); err != nil {
+		return nil, err
+	} else if view == nil {
+		return nil, domainmedia.ErrNotFound
+	}
 	steps, err := h.repo.ListSteps(ctx, q.MediaID)
 	if err != nil {
 		return nil, err

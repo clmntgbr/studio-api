@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"time"
 
+	"go-api/internal/domain/port"
+
 	"github.com/google/uuid"
 )
 
@@ -40,7 +42,7 @@ type Detection struct {
 	CreatedAt      time.Time
 }
 
-func New(mediaFileID uuid.UUID, kind Kind, startMs, endMs int64, detector string, payload json.RawMessage) *Detection {
+func New(clk port.Clock, mediaFileID uuid.UUID, kind Kind, startMs, endMs int64, detector string, payload json.RawMessage) *Detection {
 	if len(payload) == 0 {
 		payload = json.RawMessage(`{}`)
 	}
@@ -52,7 +54,7 @@ func New(mediaFileID uuid.UUID, kind Kind, startMs, endMs int64, detector string
 		SourceEndMs:   endMs,
 		Detector:      detector,
 		Payload:       payload,
-		CreatedAt:     time.Now().UTC(),
+		CreatedAt:     clk.Now().UTC(),
 	}
 }
 
@@ -67,7 +69,7 @@ type Override struct {
 	CreatedAt     time.Time
 }
 
-func NewOverride(mediaFileID uuid.UUID, action DecisionAction, startMs, endMs int64, kind *Kind) *Override {
+func NewOverride(clk port.Clock, mediaFileID uuid.UUID, action DecisionAction, startMs, endMs int64, kind *Kind) *Override {
 	return &Override{
 		ID:            uuid.New(),
 		MediaFileID:   mediaFileID,
@@ -75,6 +77,6 @@ func NewOverride(mediaFileID uuid.UUID, action DecisionAction, startMs, endMs in
 		Action:        action,
 		SourceStartMs: startMs,
 		SourceEndMs:   endMs,
-		CreatedAt:     time.Now().UTC(),
+		CreatedAt:     clk.Now().UTC(),
 	}
 }

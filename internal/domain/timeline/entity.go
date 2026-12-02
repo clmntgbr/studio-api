@@ -3,6 +3,8 @@ package timeline
 import (
 	"time"
 
+	"go-api/internal/domain/port"
+
 	"github.com/google/uuid"
 )
 
@@ -53,7 +55,7 @@ type Timeline struct {
 	CreatedAt   time.Time
 }
 
-func New(mediaFileID uuid.UUID, version int, fingerprint string, durationMs int64) *Timeline {
+func New(clk port.Clock, mediaFileID uuid.UUID, version int, fingerprint string, durationMs int64) *Timeline {
 	return &Timeline{
 		ID:          uuid.New(),
 		MediaFileID: mediaFileID,
@@ -61,12 +63,12 @@ func New(mediaFileID uuid.UUID, version int, fingerprint string, durationMs int6
 		Status:      StatusDraft,
 		Fingerprint: fingerprint,
 		DurationMs:  durationMs,
-		CreatedAt:   time.Now().UTC(),
+		CreatedAt:   clk.Now().UTC(),
 	}
 }
 
-func (t *Timeline) Validate() {
-	now := time.Now().UTC()
+func (t *Timeline) Validate(clk port.Clock) {
+	now := clk.Now().UTC()
 	t.Status = StatusValidated
 	t.ValidatedAt = &now
 }

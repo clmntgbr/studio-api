@@ -3,6 +3,8 @@ package transcript
 import (
 	"time"
 
+	"go-api/internal/domain/port"
+
 	"github.com/google/uuid"
 )
 
@@ -29,13 +31,13 @@ type Transcript struct {
 	CreatedAt     time.Time
 }
 
-func New(mediaFileID uuid.UUID) *Transcript {
+func New(clk port.Clock, mediaFileID uuid.UUID) *Transcript {
 	return &Transcript{
 		ID:          uuid.New(),
 		MediaFileID: mediaFileID,
 		Provider:    "assemblyai",
 		Status:      StatusPending,
-		CreatedAt:   time.Now().UTC(),
+		CreatedAt:   clk.Now().UTC(),
 	}
 }
 

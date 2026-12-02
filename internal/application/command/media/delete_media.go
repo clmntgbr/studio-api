@@ -10,7 +10,8 @@ import (
 )
 
 type DeleteMediaCommand struct {
-	ID uuid.UUID
+	ID          uuid.UUID
+	OwnerUserID uuid.UUID
 }
 
 type DeleteMediaHandler struct {
@@ -22,12 +23,8 @@ func NewDeleteMediaHandler(media domainmedia.WriteRepository) *DeleteMediaHandle
 }
 
 func (h *DeleteMediaHandler) Handle(ctx context.Context, cmd DeleteMediaCommand) error {
-	m, err := h.media.GetByID(ctx, cmd.ID)
-	if err != nil {
+	if _, err := RequireOwned(ctx, h.media, cmd.ID, cmd.OwnerUserID); err != nil {
 		return err
-	}
-	if m == nil {
-		return errors.New("media not found")
 	}
 	if err := h.media.Delete(ctx, cmd.ID); err != nil {
 		return errors.New("failed to delete media")

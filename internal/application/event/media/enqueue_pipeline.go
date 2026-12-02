@@ -74,10 +74,11 @@ func (h *EnqueueAfterProbedHandler) Handle(ctx context.Context, payload []byte) 
 type EnqueueAfterAudioReadyHandler struct {
 	jobs  port.JobPublisher
 	media domainmedia.WriteRepository
+	clock port.Clock
 }
 
-func NewEnqueueAfterAudioReadyHandler(jobs port.JobPublisher, media domainmedia.WriteRepository) *EnqueueAfterAudioReadyHandler {
-	return &EnqueueAfterAudioReadyHandler{jobs: jobs, media: media}
+func NewEnqueueAfterAudioReadyHandler(jobs port.JobPublisher, media domainmedia.WriteRepository, clock port.Clock) *EnqueueAfterAudioReadyHandler {
+	return &EnqueueAfterAudioReadyHandler{jobs: jobs, media: media, clock: clock}
 }
 
 func (h *EnqueueAfterAudioReadyHandler) Handle(ctx context.Context, payload []byte) error {
@@ -103,7 +104,7 @@ func (h *EnqueueAfterAudioReadyHandler) Handle(ctx context.Context, payload []by
 		return messaging.Retryable(err)
 	}
 	if cfg == nil {
-		cfg = domainmedia.DefaultConfiguration(mediaID)
+		cfg = domainmedia.DefaultConfiguration(h.clock, mediaID)
 	}
 	if cfg.SilenceEnabled {
 		silenceAttempt := 1

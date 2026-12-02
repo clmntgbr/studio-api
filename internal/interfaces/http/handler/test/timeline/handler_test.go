@@ -2,6 +2,8 @@ package timelinetest
 
 import (
 	"errors"
+	domainmedia "go-api/internal/domain/media"
+	domaintimeline "go-api/internal/domain/timeline"
 	"net/http"
 	"testing"
 
@@ -59,7 +61,7 @@ func TestTimelineHandler_Get_InvalidMediaID(t *testing.T) {
 }
 
 func TestTimelineHandler_Get_NotFound(t *testing.T) {
-	get := &mockGet{err: errors.New("timeline not found")}
+	get := &mockGet{err: domaintimeline.ErrNotFound}
 	h := newHandler(nil, nil, get)
 	app := mount(h, true)
 	req, _ := testutil.JSONRequest(http.MethodGet, "/api/media/"+testutil.TestMediaID.String()+"/timeline", nil)
@@ -173,7 +175,7 @@ func TestTimelineHandler_Preview_InvalidBodyMediaID(t *testing.T) {
 }
 
 func TestTimelineHandler_Preview_NotFound(t *testing.T) {
-	preview := &mockPreview{err: errors.New("media not found")}
+	preview := &mockPreview{err: domainmedia.ErrNotFound}
 	h := newHandler(preview, nil, nil)
 	app := mount(h, true)
 	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/"+testutil.TestMediaID.String()+"/timeline/preview", nil)

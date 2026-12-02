@@ -1,9 +1,12 @@
 package timeline
 
 import (
+	domainsubtitlestyle "go-api/internal/domain/subtitlestyle"
 	"context"
 	"errors"
 
+	mediacmd "go-api/internal/application/command/media"
+	domainmedia "go-api/internal/domain/media"
 	domainstyle "go-api/internal/domain/subtitlestyle"
 	domaintimeline "go-api/internal/domain/timeline"
 	domaintranscript "go-api/internal/domain/transcript"
@@ -14,7 +17,8 @@ import (
 )
 
 type GetSubtitlesQuery struct {
-	MediaID uuid.UUID
+	OwnerUserID uuid.UUID // zero skips ownership (internal render burn-in)
+	MediaID     uuid.UUID
 	StyleID *uuid.UUID
 	Format  string // ass | srt
 	// Optional PlayRes override (render burn-in uses the output preset size).
@@ -28,19 +32,22 @@ type GetSubtitlesQuery struct {
 
 type GetSubtitlesHandler struct {
 	timelines   domaintimeline.ReadRepository
-	styles      domainstyle.ReadRepository
+	styles      domainstyle.WriteRepository
 	transcripts domaintranscript.ReadRepository
+	media       domainmedia.WriteRepository
 }
 
 func NewGetSubtitlesHandler(
 	timelines domaintimeline.ReadRepository,
-	styles domainstyle.ReadRepository,
+	styles domainstyle.WriteRepository,
 	transcripts domaintranscript.ReadRepository,
+	media domainmedia.WriteRepository,
 ) *GetSubtitlesHandler {
 	return &GetSubtitlesHandler{
 		timelines:   timelines,
 		styles:      styles,
 		transcripts: transcripts,
+		media:       media,
 	}
 }
 
@@ -52,13 +59,18 @@ func (h *GetSubtitlesHandler) Handle(ctx context.Context, q GetSubtitlesQuery) (
 	if format != "ass" && format != "srt" {
 		return "", "", errors.New("format must be ass or srt")
 	}
+	if q.OwnerUserID != uuid.Nil && h.media != nil {
+		if _, err := mediacmd.RequireOwned(ctx, h.media, q.MediaID, q.OwnerUserID); err != nil {
+			return "", "", err
+		}
+	}
 
 	t, err := h.timelines.FindHeadByMedia(ctx, q.MediaID)
 	if err != nil {
 		return "", "", err
 	}
 	if t == nil {
-		return "", "", errors.New("timeline not found")
+		return "", "", domaintimeline.ErrNotFound
 	}
 	segments, err := h.timelines.ListSegments(ctx, t.ID)
 	if err != nil {
@@ -70,12 +82,12 @@ func (h *GetSubtitlesHandler) Handle(ctx context.Context, q GetSubtitlesQuery) (
 
 	var style *domainstyle.Style
 	if q.StyleID != nil {
-		style, err = h.styles.FindByID(ctx, *q.StyleID)
+		style, err = h.styles.GetByID(ctx, *q.StyleID)
 		if err != nil {
 			return "", "", err
 		}
 		if style == nil {
-			return "", "", errors.New("subtitle style not found")
+			return "", "", domainsubtitlestyle.ErrNotFound
 		}
 	}
 

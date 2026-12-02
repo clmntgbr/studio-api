@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,7 +14,9 @@ import (
 )
 
 func main() {
-	_ = godotenv.Load()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+
+		_ = godotenv.Load()
 	cfg, err := llm.LoadConfigFromEnv()
 	if err != nil {
 		log.Fatalf("config: %v", err)
@@ -23,7 +26,7 @@ func main() {
 	defer cancel()
 
 	if err := llm.Run(ctx, cfg); err != nil {
-		log.Printf("worker-llm stopped: %v", err)
+		slog.Error("worker-llm stopped", "err", err)
 		return
 	}
 }

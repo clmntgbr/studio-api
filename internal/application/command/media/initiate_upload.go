@@ -4,9 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
-	"strings"
-
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 
@@ -14,7 +11,8 @@ import (
 )
 
 type InitiateUploadCommand struct {
-	Filename  string
+	OwnerUserID uuid.UUID
+	Filename    string
 	MimeType  string
 	SizeBytes int64
 	PartCount int32
@@ -34,6 +32,7 @@ type InitiateUploadHandler struct {
 	storage port.ObjectStorage
 	bucket  string
 	public  string
+	clock   port.Clock
 }
 
 func NewInitiateUploadHandler(
@@ -41,6 +40,7 @@ func NewInitiateUploadHandler(
 	outbox port.OutboxRepository,
 	storage port.ObjectStorage,
 	bucket, publicEndpoint string,
+	clock port.Clock,
 ) *InitiateUploadHandler {
 	return &InitiateUploadHandler{
 		media:   media,
@@ -48,6 +48,7 @@ func NewInitiateUploadHandler(
 		storage: storage,
 		bucket:  bucket,
 		public:  publicEndpoint,
+		clock:   clock,
 	}
 }
 
@@ -62,11 +63,11 @@ func (h *InitiateUploadHandler) Handle(ctx context.Context, cmd InitiateUploadCo
 		return nil, errors.New("partCount too large")
 	}
 
-	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(cmd.Filename)), ".")
-	if ext == "" {
-		ext = "bin"
+	ext, err := uploadSourceExtension(cmd.Filename)
+	if err != nil {
+		return nil, err
 	}
-	m := domainmedia.NewUpload(cmd.Filename, 0)
+	m := domainmedia.NewUpload(h.clock, cmd.OwnerUserID, cmd.Filename, 0)
 	if cmd.MimeType != "" {
 		mt := cmd.MimeType
 		m.MimeType = &mt
@@ -78,11 +79,11 @@ func (h *InitiateUploadHandler) Handle(ctx context.Context, cmd InitiateUploadCo
 	key := fmt.Sprintf("media/%s/source/original.%s", m.ID.String(), ext)
 	m.StorageKey = &key
 
-	cfg := domainmedia.DefaultConfiguration(m.ID)
-	renderStep := domainmedia.NewProcessingStep(m.ID, domainmedia.StepRender)
+	cfg := domainmedia.DefaultConfiguration(h.clock, m.ID)
+	renderStep := domainmedia.NewProcessingStep(h.clock, m.ID, domainmedia.StepRender)
 
 	var uploadID string
-	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
 		if err := h.media.Save(txCtx, m); err != nil {
 			return err
 		}

@@ -18,10 +18,11 @@ import (
 type EnqueueLLMHandler struct {
 	jobs  port.JobPublisher
 	media domainmedia.WriteRepository
+	clock port.Clock
 }
 
-func NewEnqueueLLMHandler(jobs port.JobPublisher, media domainmedia.WriteRepository) *EnqueueLLMHandler {
-	return &EnqueueLLMHandler{jobs: jobs, media: media}
+func NewEnqueueLLMHandler(jobs port.JobPublisher, media domainmedia.WriteRepository, clock port.Clock) *EnqueueLLMHandler {
+	return &EnqueueLLMHandler{jobs: jobs, media: media, clock: clock}
 }
 
 func (h *EnqueueLLMHandler) Handle(ctx context.Context, payload []byte) error {
@@ -38,7 +39,7 @@ func (h *EnqueueLLMHandler) Handle(ctx context.Context, payload []byte) error {
 	}
 
 	// Language stays auto: use detected transcript language when present, else empty.
-	if err := mediacmd.QueueStep(ctx, h.media, mediaID, domainmedia.StepLLM, time.Now().UTC()); err != nil {
+	if err := mediacmd.QueueStep(ctx, h.clock, h.media, mediaID, domainmedia.StepLLM, time.Now().UTC()); err != nil {
 		return messaging.Retryable(err)
 	}
 	if err := h.jobs.PublishLLMJob(ctx, evt.MediaID, evt.WordsKey, port.LLMJobOptions{

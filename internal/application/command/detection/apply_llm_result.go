@@ -57,6 +57,7 @@ type ApplyLLMResultHandler struct {
 	artifacts  domainllm.WriteRepository
 	clips      domainclip.WriteRepository
 	outbox     port.OutboxRepository
+	clock      port.Clock
 }
 
 func NewApplyLLMResultHandler(
@@ -65,6 +66,7 @@ func NewApplyLLMResultHandler(
 	artifacts domainllm.WriteRepository,
 	clips domainclip.WriteRepository,
 	outbox port.OutboxRepository,
+	clock port.Clock,
 ) *ApplyLLMResultHandler {
 	return &ApplyLLMResultHandler{
 		media:      media,
@@ -72,25 +74,11 @@ func NewApplyLLMResultHandler(
 		artifacts:  artifacts,
 		clips:      clips,
 		outbox:     outbox,
+		clock:      clock,
 	}
 }
 
 func (h *ApplyLLMResultHandler) Handle(ctx context.Context, cmd ApplyLLMResultCommand) error {
-	m, err := h.media.GetByID(ctx, cmd.MediaID)
-	if err != nil {
-		return err
-	}
-	if m == nil {
-		return errors.New("media not found")
-	}
-	step, err := h.media.GetStep(ctx, m.ID, domainmedia.StepLLM)
-	if err != nil {
-		return err
-	}
-	if step != nil && step.Status == domainmedia.StepStatusCompleted {
-		return nil
-	}
-
 	detector := "llm.sponsor@1"
 	if cmd.Provider != "" {
 		detector = "llm.sponsor@" + cmd.Provider
@@ -101,60 +89,74 @@ func (h *ApplyLLMResultHandler) Handle(ctx context.Context, cmd ApplyLLMResultCo
 		provider = "unknown"
 	}
 
-	sponsorItems := make([]*domaindetection.Detection, 0, len(cmd.Sponsors))
-	for _, iv := range cmd.Sponsors {
-		if iv.SourceEndMs <= iv.SourceStartMs {
-			continue
+	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+		m, err := h.media.GetByIDForUpdate(txCtx, cmd.MediaID)
+		if err != nil {
+			return err
 		}
-		payload, _ := json.Marshal(map[string]any{
-			"reason":       iv.Reason,
+		if m == nil {
+			return domainmedia.ErrNotFound
+		}
+		step, err := h.media.GetStep(txCtx, m.ID, domainmedia.StepLLM)
+		if err != nil {
+			return err
+		}
+		if step != nil && step.Status == domainmedia.StepStatusCompleted {
+			return nil
+		}
+
+		sponsorItems := make([]*domaindetection.Detection, 0, len(cmd.Sponsors))
+		for _, iv := range cmd.Sponsors {
+			if iv.SourceEndMs <= iv.SourceStartMs {
+				continue
+			}
+			payload, _ := json.Marshal(map[string]any{
+				"reason":       iv.Reason,
+				"artifactsKey": cmd.ArtifactsKey,
+			})
+			d := domaindetection.New(h.clock, m.ID, domaindetection.KindSponsor, iv.SourceStartMs, iv.SourceEndMs, detector, payload)
+			d.FirstWordIndex = iv.FirstWord
+			d.LastWordIndex = iv.LastWord
+			d.Confidence = iv.Confidence
+			sponsorItems = append(sponsorItems, d)
+		}
+
+		chaptersPayload, _ := json.Marshal(map[string]any{
+			"chapters":     cmd.Chapters,
 			"artifactsKey": cmd.ArtifactsKey,
 		})
-		d := domaindetection.New(m.ID, domaindetection.KindSponsor, iv.SourceStartMs, iv.SourceEndMs, detector, payload)
-		d.FirstWordIndex = iv.FirstWord
-		d.LastWordIndex = iv.LastWord
-		d.Confidence = iv.Confidence
-		sponsorItems = append(sponsorItems, d)
-	}
+		chapterArtifact := domainllm.New(h.clock, m.ID, "chapters", chaptersPayload, &provider)
 
-	chaptersPayload, _ := json.Marshal(map[string]any{
-		"chapters":     cmd.Chapters,
-		"artifactsKey": cmd.ArtifactsKey,
-	})
-	chapterArtifact := domainllm.New(m.ID, "chapters", chaptersPayload, &provider)
+		clipItems := make([]*domainclip.Clip, 0, len(cmd.Clips))
+		for _, c := range cmd.Clips {
+			if c.SourceEndMs <= c.SourceStartMs {
+				continue
+			}
+			clip := domainclip.New(h.clock, m.ID, c.SourceStartMs, c.SourceEndMs, "llm")
+			clip.Score = c.Score
+			if c.Hook != "" {
+				h := c.Hook
+				clip.Hook = &h
+			}
+			if c.Reason != "" {
+				r := c.Reason
+				clip.Reason = &r
+			}
+			if c.Title != "" {
+				t := c.Title
+				clip.Title = &t
+			}
+			if c.Description != "" {
+				d := c.Description
+				clip.Description = &d
+			}
+			if len(c.Hashtags) > 0 {
+				clip.Hashtags = append([]string(nil), c.Hashtags...)
+			}
+			clipItems = append(clipItems, clip)
+		}
 
-	clipItems := make([]*domainclip.Clip, 0, len(cmd.Clips))
-	for _, c := range cmd.Clips {
-		if c.SourceEndMs <= c.SourceStartMs {
-			continue
-		}
-		clip := domainclip.New(m.ID, c.SourceStartMs, c.SourceEndMs, "llm")
-		clip.Score = c.Score
-		if c.Hook != "" {
-			h := c.Hook
-			clip.Hook = &h
-		}
-		if c.Reason != "" {
-			r := c.Reason
-			clip.Reason = &r
-		}
-		if c.Title != "" {
-			t := c.Title
-			clip.Title = &t
-		}
-		if c.Description != "" {
-			d := c.Description
-			clip.Description = &d
-		}
-		if len(c.Hashtags) > 0 {
-			clip.Hashtags = append([]string(nil), c.Hashtags...)
-		}
-		clipItems = append(clipItems, clip)
-	}
-
-	m.RecordDetectionsUpdated("sponsor")
-
-	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+		m.RecordDetectionsUpdated(h.clock, "sponsor")
 		if err := h.detections.DeleteByMediaAndKind(txCtx, m.ID, domaindetection.KindSponsor); err != nil {
 			return err
 		}
@@ -178,7 +180,7 @@ func (h *ApplyLLMResultHandler) Handle(ctx context.Context, cmd ApplyLLMResultCo
 		if err := h.media.Update(txCtx, m); err != nil {
 			return err
 		}
-		if err := mediacmd.CompleteStep(txCtx, h.media, m.ID, domainmedia.StepLLM, now); err != nil {
+		if err := mediacmd.CompleteStep(txCtx, h.clock, h.media, m.ID, domainmedia.StepLLM, now); err != nil {
 			return err
 		}
 		return h.outbox.StoreEvents(txCtx, m.PullEvents())
@@ -186,5 +188,5 @@ func (h *ApplyLLMResultHandler) Handle(ctx context.Context, cmd ApplyLLMResultCo
 	if err != nil {
 		return errors.New("failed to apply llm result")
 	}
-	return mediacmd.TryMarkMediaReady(ctx, h.media, h.outbox, cmd.MediaID)
+	return mediacmd.TryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

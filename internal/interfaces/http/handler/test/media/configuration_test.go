@@ -2,6 +2,7 @@ package mediatest
 
 import (
 	"errors"
+	domainmedia "go-api/internal/domain/media"
 	"net/http"
 	"testing"
 
@@ -62,7 +63,7 @@ func TestMediaHandler_GetConfiguration_InvalidMediaID(t *testing.T) {
 }
 
 func TestMediaHandler_GetConfiguration_NotFound(t *testing.T) {
-	getCfg := &mockGetConfig{err: errors.New("configuration not found")}
+	getCfg := &mockGetConfig{err: domainmedia.ErrNotFound}
 	h := newHandlerWithConfig(nil, nil, nil, nil, nil, nil, nil, nil, getCfg, nil, nil)
 	app := mount(h, true)
 	req, _ := testutil.JSONRequest(http.MethodGet, "/api/media/"+testutil.TestMediaID.String()+"/configuration", nil)
@@ -316,7 +317,7 @@ func TestMediaHandler_UpdateConfiguration_InvalidInput(t *testing.T) {
 }
 
 func TestMediaHandler_UpdateConfiguration_NotFound(t *testing.T) {
-	updateCfg := &mockUpdateConfig{err: errors.New("media not found")}
+	updateCfg := &mockUpdateConfig{err: domainmedia.ErrNotFound}
 	h := newHandlerWithConfig(nil, nil, nil, nil, nil, nil, nil, updateCfg, nil, nil, nil)
 	app := mount(h, true)
 	req, _ := testutil.JSONRequest(http.MethodPatch, "/api/media/"+testutil.TestMediaID.String()+"/configuration", map[string]any{
@@ -506,7 +507,7 @@ func TestMediaHandler_Reanalyze_InvalidInput(t *testing.T) {
 }
 
 func TestMediaHandler_Reanalyze_NotFound(t *testing.T) {
-	reanalyze := &mockReanalyze{err: errors.New("media not found")}
+	reanalyze := &mockReanalyze{err: domainmedia.ErrNotFound}
 	h := newHandlerWithConfig(nil, nil, nil, nil, nil, nil, nil, nil, nil, reanalyze, nil)
 	app := mount(h, true)
 	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/"+testutil.TestMediaID.String()+"/reanalyze", nil)

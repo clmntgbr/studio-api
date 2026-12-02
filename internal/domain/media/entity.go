@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"go-api/internal/domain/event"
+	"go-api/internal/domain/port"
 
 	"github.com/google/uuid"
 )
@@ -104,6 +105,7 @@ const (
 
 type MediaFile struct {
 	ID               uuid.UUID
+	OwnerUserID      uuid.UUID
 	Position         int
 	SourceKind       SourceKind
 	SourceURL        *string
@@ -126,11 +128,12 @@ type MediaFile struct {
 	events []event.DomainEvent
 }
 
-func NewUpload(filename string, position int) *MediaFile {
-	now := time.Now().UTC()
+func NewUpload(clk port.Clock, ownerUserID uuid.UUID, filename string, position int) *MediaFile {
+	now := clk.Now().UTC()
 	fn := filename
 	m := &MediaFile{
 		ID:               uuid.New(),
+		OwnerUserID:      ownerUserID,
 		Position:         position,
 		SourceKind:       SourceKindUpload,
 		OriginalFilename: &fn,
@@ -146,12 +149,13 @@ func NewUpload(filename string, position int) *MediaFile {
 	return m
 }
 
-func NewFromURL(rawURL string, position int) *MediaFile {
-	now := time.Now().UTC()
+func NewFromURL(clk port.Clock, ownerUserID uuid.UUID, rawURL string, position int) *MediaFile {
+	now := clk.Now().UTC()
 	u := rawURL
 	m := &MediaFile{
-		ID:         uuid.New(),
-		Position:   position,
+		ID:          uuid.New(),
+		OwnerUserID: ownerUserID,
+		Position:    position,
 		SourceKind: SourceKindURL,
 		SourceURL:  &u,
 		Status:     StatusFetching,
@@ -177,8 +181,8 @@ func (m *MediaFile) recordEvent(e event.DomainEvent) {
 	m.events = append(m.events, e)
 }
 
-func (m *MediaFile) MarkReady() {
-	now := time.Now().UTC()
+func (m *MediaFile) MarkReady(clk port.Clock) {
+	now := clk.Now().UTC()
 	m.Status = StatusReady
 	m.UpdatedAt = now
 	m.recordEvent(MediaReady{
@@ -189,19 +193,19 @@ func (m *MediaFile) MarkReady() {
 }
 
 // ReturnToReady restores ready after rendering without re-emitting MediaReady.
-func (m *MediaFile) ReturnToReady() {
+func (m *MediaFile) ReturnToReady(clk port.Clock) {
 	m.Status = StatusReady
-	m.UpdatedAt = time.Now().UTC()
+	m.UpdatedAt = clk.Now().UTC()
 }
 
-func (m *MediaFile) MarkProcessing() {
+func (m *MediaFile) MarkProcessing(clk port.Clock) {
 	m.Status = StatusProcessing
-	m.UpdatedAt = time.Now().UTC()
+	m.UpdatedAt = clk.Now().UTC()
 }
 
-func (m *MediaFile) MarkRendering() {
+func (m *MediaFile) MarkRendering(clk port.Clock) {
 	m.Status = StatusRendering
-	m.UpdatedAt = time.Now().UTC()
+	m.UpdatedAt = clk.Now().UTC()
 }
 
 // Editable reports whether timeline/config edits are allowed.
@@ -214,8 +218,8 @@ func (m *MediaFile) CanEnqueueRender() bool {
 	return m.Status == StatusReady || m.Status == StatusRendering
 }
 
-func (m *MediaFile) RecordDetectionsUpdated(kind string) {
-	now := time.Now().UTC()
+func (m *MediaFile) RecordDetectionsUpdated(clk port.Clock, kind string) {
+	now := clk.Now().UTC()
 	m.UpdatedAt = now
 	m.recordEvent(DetectionsUpdated{
 		ID:        uuid.New().String(),
@@ -225,18 +229,18 @@ func (m *MediaFile) RecordDetectionsUpdated(kind string) {
 	})
 }
 
-func (m *MediaFile) MarkFailed() {
+func (m *MediaFile) MarkFailed(clk port.Clock) {
 	m.Status = StatusFailed
-	m.UpdatedAt = time.Now().UTC()
+	m.UpdatedAt = clk.Now().UTC()
 }
 
 // MarkSourceReady records that the original object is in object storage.
 // Upload (webhook) and fetch (result) both use this before probe.
-func (m *MediaFile) MarkSourceReady(sourceKey string) {
+func (m *MediaFile) MarkSourceReady(clk port.Clock, sourceKey string) {
 	key := sourceKey
 	m.StorageKey = &key
 	m.Status = StatusProcessing
-	now := time.Now().UTC()
+	now := clk.Now().UTC()
 	m.UpdatedAt = now
 	m.recordEvent(MediaSourceReady{
 		ID:        uuid.New().String(),
@@ -246,7 +250,7 @@ func (m *MediaFile) MarkSourceReady(sourceKey string) {
 	})
 }
 
-func (m *MediaFile) ApplyProbe(durationMs int64, width, height int, fps float64, videoCodec, audioCodec string, hasAudio bool) {
+func (m *MediaFile) ApplyProbe(clk port.Clock, durationMs int64, width, height int, fps float64, videoCodec, audioCodec string, hasAudio bool) {
 	m.DurationMs = &durationMs
 	m.Width = &width
 	m.Height = &height
@@ -255,7 +259,7 @@ func (m *MediaFile) ApplyProbe(durationMs int64, width, height int, fps float64,
 	m.AudioCodec = &audioCodec
 	m.HasAudio = &hasAudio
 	m.Status = StatusProcessing
-	now := time.Now().UTC()
+	now := clk.Now().UTC()
 	m.UpdatedAt = now
 	sourceKey := ""
 	if m.StorageKey != nil {
@@ -274,8 +278,8 @@ func (m *MediaFile) ApplyProbe(durationMs int64, width, height int, fps float64,
 	})
 }
 
-func (m *MediaFile) RecordAudioReady(analysisKey, transcriptionKey, masterKey string) {
-	now := time.Now().UTC()
+func (m *MediaFile) RecordAudioReady(clk port.Clock, analysisKey, transcriptionKey, masterKey string) {
+	now := clk.Now().UTC()
 	m.UpdatedAt = now
 	m.recordEvent(MediaAudioReady{
 		ID:               uuid.New().String(),
@@ -287,8 +291,8 @@ func (m *MediaFile) RecordAudioReady(analysisKey, transcriptionKey, masterKey st
 	})
 }
 
-func (m *MediaFile) RecordProxyReady(proxyKey string) {
-	now := time.Now().UTC()
+func (m *MediaFile) RecordProxyReady(clk port.Clock, proxyKey string) {
+	now := clk.Now().UTC()
 	m.UpdatedAt = now
 	m.recordEvent(MediaProxyReady{
 		ID:        uuid.New().String(),
@@ -298,8 +302,8 @@ func (m *MediaFile) RecordProxyReady(proxyKey string) {
 	})
 }
 
-func (m *MediaFile) RecordWaveformReady(peaksKey string) {
-	now := time.Now().UTC()
+func (m *MediaFile) RecordWaveformReady(clk port.Clock, peaksKey string) {
+	now := clk.Now().UTC()
 	m.UpdatedAt = now
 	m.recordEvent(MediaWaveformReady{
 		ID:        uuid.New().String(),
@@ -309,8 +313,8 @@ func (m *MediaFile) RecordWaveformReady(peaksKey string) {
 	})
 }
 
-func (m *MediaFile) RecordTranscribed(wordsKey, language string) {
-	now := time.Now().UTC()
+func (m *MediaFile) RecordTranscribed(clk port.Clock, wordsKey, language string) {
+	now := clk.Now().UTC()
 	m.UpdatedAt = now
 	m.recordEvent(MediaTranscribed{
 		ID:        uuid.New().String(),
@@ -331,7 +335,7 @@ type Asset struct {
 	CreatedAt   time.Time
 }
 
-func NewAsset(mediaFileID uuid.UUID, kind, storageKey string, sizeBytes *int64, meta json.RawMessage) *Asset {
+func NewAsset(clk port.Clock, mediaFileID uuid.UUID, kind, storageKey string, sizeBytes *int64, meta json.RawMessage) *Asset {
 	if len(meta) == 0 {
 		meta = json.RawMessage(`{}`)
 	}
@@ -342,7 +346,7 @@ func NewAsset(mediaFileID uuid.UUID, kind, storageKey string, sizeBytes *int64, 
 		StorageKey:  storageKey,
 		SizeBytes:   sizeBytes,
 		Meta:        meta,
-		CreatedAt:   time.Now().UTC(),
+		CreatedAt:   clk.Now().UTC(),
 	}
 }
 
@@ -371,7 +375,7 @@ type Configuration struct {
 	UpdatedAt            time.Time
 }
 
-func DefaultConfiguration(mediaFileID uuid.UUID) *Configuration {
+func DefaultConfiguration(clk port.Clock, mediaFileID uuid.UUID) *Configuration {
 	return &Configuration{
 		MediaFileID:          mediaFileID,
 		SilenceEnabled:       true,
@@ -393,7 +397,7 @@ func DefaultConfiguration(mediaFileID uuid.UUID) *Configuration {
 		OutputPresetID:       nil,
 		SubtitleStyleID:      nil,
 		Settings:             json.RawMessage(`{}`),
-		UpdatedAt:            time.Now().UTC(),
+		UpdatedAt:            clk.Now().UTC(),
 	}
 }
 
@@ -424,13 +428,13 @@ type ProcessingStep struct {
 	CreatedAt    time.Time
 }
 
-func NewProcessingStep(mediaFileID uuid.UUID, kind StepKind) *ProcessingStep {
+func NewProcessingStep(clk port.Clock, mediaFileID uuid.UUID, kind StepKind) *ProcessingStep {
 	return &ProcessingStep{
 		ID:          uuid.New(),
 		MediaFileID: mediaFileID,
 		Kind:        kind,
 		Status:      StepStatusPending,
-		CreatedAt:   time.Now().UTC(),
+		CreatedAt:   clk.Now().UTC(),
 	}
 }
 
@@ -449,7 +453,7 @@ type ProcessingStepRun struct {
 	CreatedAt    time.Time
 }
 
-func NewProcessingStepRun(mediaFileID uuid.UUID, kind StepKind, attempt int, startedAt, completedAt time.Time, status StepStatus, errMsg *string) *ProcessingStepRun {
+func NewProcessingStepRun(clk port.Clock, mediaFileID uuid.UUID, kind StepKind, attempt int, startedAt, completedAt time.Time, status StepStatus, errMsg *string) *ProcessingStepRun {
 	var dur *int64
 	if !completedAt.IsZero() && !startedAt.IsZero() && !completedAt.Before(startedAt) {
 		ms := completedAt.Sub(startedAt).Milliseconds()
@@ -470,6 +474,6 @@ func NewProcessingStepRun(mediaFileID uuid.UUID, kind StepKind, attempt int, sta
 		CompletedAt:  completed,
 		DurationMs:   dur,
 		ErrorMessage: errMsg,
-		CreatedAt:    time.Now().UTC(),
+		CreatedAt:    clk.Now().UTC(),
 	}
 }

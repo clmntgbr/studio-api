@@ -14,6 +14,7 @@ import (
 	"go-api/internal/application/registry"
 	domainmedia "go-api/internal/domain/media"
 	domainuser "go-api/internal/domain/user"
+	appclock "go-api/internal/infrastructure/clock"
 	"go-api/internal/infrastructure/centrifugo"
 	"go-api/internal/infrastructure/config"
 	"go-api/internal/infrastructure/messaging/rabbitmq"
@@ -64,7 +65,8 @@ func NewContainer(db *gorm.DB, env *config.Config) *Container {
 	transcriptWriteRepo := write.NewTranscriptWriteRepository(db)
 	timelineWriteRepo := write.NewTimelineWriteRepository(db)
 	timelineReadRepo := read.NewTimelineReadRepository(db)
-	rebuildTimeline := timelinecmd.NewRebuildHandler(mediaWriteRepo, detectionReadRepo, timelineWriteRepo, timelineReadRepo)
+	sysClock := appclock.RealClock{}
+	rebuildTimeline := timelinecmd.NewRebuildHandler(mediaWriteRepo, detectionReadRepo, timelineWriteRepo, timelineReadRepo, sysClock)
 
 	jobPublisher, err := studiojobs.NewPublisher(env.RabbitMQURL)
 	if err != nil {
@@ -110,7 +112,7 @@ func NewContainer(db *gorm.DB, env *config.Config) *Container {
 	reg.Register(domainmedia.EventTypeMediaAudioReady, dedup.With(
 		dedupRepo,
 		"enqueue_waveform_silence_on_audio_ready",
-		eventmedia.NewEnqueueAfterAudioReadyHandler(jobPublisher, mediaWriteRepo).Handle,
+		eventmedia.NewEnqueueAfterAudioReadyHandler(jobPublisher, mediaWriteRepo, sysClock).Handle,
 	))
 	reg.Register(domainmedia.EventTypeMediaAudioReady, dedup.With(
 		dedupRepo, "publish_media_audio_ready_realtime", publishMediaRealtime.OnAudioReady,
@@ -138,29 +140,29 @@ func NewContainer(db *gorm.DB, env *config.Config) *Container {
 	reg.Register(domainmedia.EventTypeMediaTranscribed, dedup.With(
 		dedupRepo,
 		"enqueue_text_on_transcribed",
-		eventmedia.NewEnqueueTextHandler(jobPublisher, mediaWriteRepo, outboxRepo).Handle,
+		eventmedia.NewEnqueueTextHandler(jobPublisher, mediaWriteRepo, outboxRepo, sysClock).Handle,
 	))
 	reg.Register(domainmedia.EventTypeMediaTranscribed, dedup.With(
 		dedupRepo,
 		"enqueue_llm_on_transcribed",
-		eventmedia.NewEnqueueLLMHandler(jobPublisher, mediaWriteRepo).Handle,
+		eventmedia.NewEnqueueLLMHandler(jobPublisher, mediaWriteRepo, sysClock).Handle,
 	))
 
 	consumer := rabbitmq.NewConsumer(conn, reg, env.WorkerConcurrency, env.WorkerMaxRetries)
 
-	markReady := mediacmd.NewMarkSourceReadyHandler(mediaWriteRepo, outboxRepo)
-	markFail := mediacmd.NewMarkFetchFailedHandler(mediaWriteRepo)
-	applyProbe := mediacmd.NewApplyProbeResultHandler(mediaWriteRepo, outboxRepo)
-	applyAudio := mediacmd.NewApplyAudioResultHandler(mediaWriteRepo, outboxRepo)
-	applyProxy := mediacmd.NewApplyProxyResultHandler(mediaWriteRepo, outboxRepo)
-	applyWave := mediacmd.NewApplyWaveformResultHandler(mediaWriteRepo, outboxRepo)
-	applySilence := mediacmd.NewApplySilenceResultHandler(mediaWriteRepo, detectionWriteRepo, outboxRepo)
-	applyTranscript := transcriptcmd.NewApplyResultHandler(mediaWriteRepo, transcriptWriteRepo, outboxRepo)
-	applyText := detectioncmd.NewApplyTextResultHandler(mediaWriteRepo, detectionWriteRepo, outboxRepo)
+	markReady := mediacmd.NewMarkSourceReadyHandler(mediaWriteRepo, outboxRepo, sysClock)
+	markFail := mediacmd.NewMarkFetchFailedHandler(mediaWriteRepo, sysClock)
+	applyProbe := mediacmd.NewApplyProbeResultHandler(mediaWriteRepo, outboxRepo, sysClock)
+	applyAudio := mediacmd.NewApplyAudioResultHandler(mediaWriteRepo, outboxRepo, sysClock)
+	applyProxy := mediacmd.NewApplyProxyResultHandler(mediaWriteRepo, outboxRepo, sysClock)
+	applyWave := mediacmd.NewApplyWaveformResultHandler(mediaWriteRepo, outboxRepo, sysClock)
+	applySilence := mediacmd.NewApplySilenceResultHandler(mediaWriteRepo, detectionWriteRepo, outboxRepo, sysClock)
+	applyTranscript := transcriptcmd.NewApplyResultHandler(mediaWriteRepo, transcriptWriteRepo, outboxRepo, sysClock)
+	applyText := detectioncmd.NewApplyTextResultHandler(mediaWriteRepo, detectionWriteRepo, outboxRepo, sysClock)
 	clipWriteRepo := write.NewClipWriteRepository(db)
 	llmArtifactWriteRepo := write.NewLLMArtifactWriteRepository(db)
-	applyLLM := detectioncmd.NewApplyLLMResultHandler(mediaWriteRepo, detectionWriteRepo, llmArtifactWriteRepo, clipWriteRepo, outboxRepo)
-	applyScenes := detectioncmd.NewApplyScenesResultHandler(mediaWriteRepo, detectionWriteRepo, outboxRepo)
+	applyLLM := detectioncmd.NewApplyLLMResultHandler(mediaWriteRepo, detectionWriteRepo, llmArtifactWriteRepo, clipWriteRepo, outboxRepo, sysClock)
+	applyScenes := detectioncmd.NewApplyScenesResultHandler(mediaWriteRepo, detectionWriteRepo, outboxRepo, sysClock)
 	renderWriteRepo := write.NewRenderWriteRepository(db)
 	renderReadRepo := read.NewRenderReadRepository(db)
 	outputPresetReadRepo := read.NewOutputPresetReadRepository(db)
@@ -179,17 +181,19 @@ func NewContainer(db *gorm.DB, env *config.Config) *Container {
 			"",
 		),
 		jobPublisher,
+		sysClock,
 	)
-	applyReframe := mediacmd.NewApplyReframeResultHandler(mediaWriteRepo, kickoffDeferred)
-	applyRender := rendercmd.NewApplyResultHandler(renderWriteRepo, mediaWriteRepo, realtimePublisher)
+	applyReframe := mediacmd.NewApplyReframeResultHandler(mediaWriteRepo, kickoffDeferred, sysClock)
+	applyRender := rendercmd.NewApplyResultHandler(renderWriteRepo, mediaWriteRepo, realtimePublisher, sysClock)
 	resultsConsumer := studiojobs.NewResultsConsumer(
-		env.RabbitMQURL, mediaWriteRepo, markReady, markFail, applyProbe, applyAudio, applyProxy, applyWave, applySilence, applyTranscript, applyText, applyLLM, applyScenes, applyReframe, applyRender,
+		env.RabbitMQURL, env.WorkerMaxRetries, mediaWriteRepo, markReady, markFail, applyProbe, applyAudio, applyProxy, applyWave, applySilence, applyTranscript, applyText, applyLLM, applyScenes, applyReframe, applyRender, sysClock,
 	)
 	progressConsumer := studiojobs.NewProgressConsumer(
 		env.RabbitMQURL,
 		renderWriteRepo,
 		mediaWriteRepo,
 		realtimePublisher,
+		sysClock,
 	)
 
 	return &Container{

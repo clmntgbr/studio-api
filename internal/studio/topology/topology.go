@@ -195,3 +195,28 @@ func (b *Bus) PublishProgress(ctx context.Context, body []byte, messageID, corre
 		Body:          body,
 	})
 }
+
+const ResultsRetryRoutingKey = "retry.results"
+
+// PublishRetry republishes a delivery to the retry exchange with an incremented x-retry-count header.
+func (b *Bus) PublishRetry(ctx context.Context, routingKey string, d amqp.Delivery, retryCount int) error {
+	headers := amqp.Table{}
+	for k, v := range d.Headers {
+		headers[k] = v
+	}
+	headers["x-retry-count"] = int32(retryCount)
+
+	pub := amqp.Publishing{
+		ContentType:  d.ContentType,
+		DeliveryMode: amqp.Persistent,
+		Headers:      headers,
+		Body:         d.Body,
+	}
+	if d.MessageId != "" {
+		pub.MessageId = d.MessageId
+	}
+	if d.CorrelationId != "" {
+		pub.CorrelationId = d.CorrelationId
+	}
+	return b.Publish(ctx, ExchangeRetry, routingKey, pub)
+}

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,7 +14,9 @@ import (
 )
 
 func main() {
-	_ = godotenv.Load()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+
+		_ = godotenv.Load()
 
 	cfg, err := media.LoadConfigFromEnv()
 	if err != nil {
@@ -24,7 +27,7 @@ func main() {
 	defer cancel()
 
 	if err := media.Run(ctx, cfg); err != nil {
-		log.Printf("worker-media stopped: %v", err)
+		slog.Error("worker-media stopped", "err", err)
 		return
 	}
 }

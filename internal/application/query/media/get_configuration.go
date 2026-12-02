@@ -2,7 +2,6 @@ package media
 
 import (
 	"context"
-	"errors"
 
 	domainmedia "go-api/internal/domain/media"
 
@@ -10,7 +9,8 @@ import (
 )
 
 type GetConfigurationQuery struct {
-	MediaID uuid.UUID
+	OwnerUserID uuid.UUID
+	MediaID     uuid.UUID
 }
 
 type GetConfigurationHandler struct {
@@ -22,12 +22,17 @@ func NewGetConfigurationHandler(media domainmedia.ReadRepository) *GetConfigurat
 }
 
 func (h *GetConfigurationHandler) Handle(ctx context.Context, q GetConfigurationQuery) (*domainmedia.Configuration, error) {
+	if view, err := h.media.FindByID(ctx, q.MediaID, q.OwnerUserID); err != nil {
+		return nil, err
+	} else if view == nil {
+		return nil, domainmedia.ErrNotFound
+	}
 	cfg, err := h.media.GetConfiguration(ctx, q.MediaID)
 	if err != nil {
 		return nil, err
 	}
 	if cfg == nil {
-		return nil, errors.New("configuration not found")
+		return nil, domainmedia.ErrNotFound
 	}
 	return cfg, nil
 }

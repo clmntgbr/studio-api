@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	mediacmd "go-api/internal/application/command/media"
 	domainmedia "go-api/internal/domain/media"
 	domaintimeline "go-api/internal/domain/timeline"
 	"go-api/internal/export"
@@ -13,7 +14,8 @@ import (
 )
 
 type GetExportQuery struct {
-	MediaID uuid.UUID
+	OwnerUserID uuid.UUID
+	MediaID     uuid.UUID
 	Format  string // fcpxml | edl | otio | premiere
 }
 
@@ -36,16 +38,21 @@ func (h *GetExportHandler) Handle(ctx context.Context, q GetExportQuery) (body s
 	default:
 		return "", "", "", errors.New("format must be fcpxml, edl, otio or premiere")
 	}
+	if q.OwnerUserID != uuid.Nil {
+		if _, err := mediacmd.RequireOwned(ctx, h.media, q.MediaID, q.OwnerUserID); err != nil {
+			return "", "", "", err
+		}
+	}
 
 	t, err := h.timelines.FindHeadByMedia(ctx, q.MediaID)
 	if err != nil {
 		return "", "", "", err
 	}
 	if t == nil {
-		return "", "", "", errors.New("timeline not found")
+		return "", "", "", domaintimeline.ErrNotFound
 	}
 	if t.Status != domaintimeline.StatusValidated && t.Status != domaintimeline.StatusDraft {
-		return "", "", "", errors.New("timeline not found")
+		return "", "", "", domaintimeline.ErrNotFound
 	}
 	segments, err := h.timelines.ListSegments(ctx, t.ID)
 	if err != nil {
