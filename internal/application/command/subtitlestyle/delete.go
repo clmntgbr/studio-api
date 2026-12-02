@@ -1,7 +1,6 @@
 package subtitlestyle
 
 import (
-	domainsubtitlestyle "go-api/internal/domain/subtitlestyle"
 	"context"
 	"errors"
 
@@ -29,7 +28,7 @@ func (h *DeleteHandler) Handle(ctx context.Context, cmd DeleteCommand) error {
 		return err
 	}
 	if s == nil {
-		return domainsubtitlestyle.ErrNotFound
+		return domainstyle.ErrNotFound
 	}
 	if err := h.repo.Delete(ctx, cmd.ID); err != nil {
 		return errors.New("failed to delete subtitle style")

@@ -3,7 +3,7 @@
 Date: 2026-12-02  
 Sources: `docs/superpowers/plans/2026-11-24-fetch-media-split.md`, `docs/superpowers/specs/2026-11-24-fetch-media-split-design.md`, `compose.yaml`, `cmd/*/main.go`, `go list`/import graph.
 
-This document classifies each package under `internal/{pipeline,workerstub,studio,llm,silence,renderworker,media,fetch,transcribe,textdetect}`. **No code deletion** — implementation follows product validation.
+This document classifies each package under `internal/{pipeline,studio,llm,silence,renderworker,media,fetch,transcribe,textdetect}`.
 
 ## Summary
 
@@ -18,12 +18,12 @@ This document classifies each package under `internal/{pipeline,workerstub,studi
 | `textdetect` | **Active** | `worker-text` | default stack | |
 | `llm` | **Active** | `worker-llm` | default stack | |
 | `renderworker` | **Active** | `worker-render` | default stack | Serial encode |
-| `workerstub` | **Active (stub)** | `worker-detect`, `worker-denoise`, `worker-analyze`, `worker-translate` | detect: `legacy`; denoise: `denoise`; analyze/translate: default | Scaffold consumers only |
 
 ### Related (not in table scope)
 
-- **Python** `workers/scenes` → compose `worker-scenes` (`q.scenes`); Go `cmd/worker-scenes` is a deprecation stub.
+- **Python** `workers/scenes` → compose `worker-scenes` (`q.scenes`).
 - **Python** `workers/reframe` → compose `worker-reframe` (`q.reframe`).
+- Removed (2026-12-02): Go stubs `cmd/worker-{scenes,detect,denoise,analyze,translate}` and `internal/workerstub`.
 
 ## Per-package detail
 
@@ -34,7 +34,7 @@ This document classifies each package under `internal/{pipeline,workerstub,studi
 
 ### `internal/studio`
 
-- **Importers:** All Go pipeline workers, `studiojobs`, `workerstub`.
+- **Importers:** All Go pipeline workers, `studiojobs`.
 - **Verdict:** Active; target topology per fetch/media design doc.
 
 ### `internal/fetch` → `cmd/worker-fetch`
@@ -67,12 +67,6 @@ This document classifies each package under `internal/{pipeline,workerstub,studi
 
 - Queue: `q.render`; prefetch 1 by design.
 
-### `internal/workerstub` → `cmd/worker-{detect,denoise,analyze,translate}`
-
-- **detect:** compose profile `legacy` — off by default.
-- **denoise:** compose profile `denoise` — off by default.
-- **analyze / translate:** default compose services; stub only (log + ack).
-
 ## Files >400 lines — proposed split (one PR per package)
 
 ### `internal/renderworker/worker.go` (~726 lines)
@@ -100,4 +94,3 @@ P2.13 complete: **0** `time.Now()` under `internal/domain/**`. Constructors/muta
 ## Next steps (post-validation)
 
 1. Split `renderworker` then `media` per tables above.
-2. Replace or implement real logic for `workerstub` services (analyze/translate/detect/denoise) per product roadmap.

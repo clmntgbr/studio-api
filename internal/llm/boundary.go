@@ -55,13 +55,14 @@ func ExpandClipBounds(words []Word, first, last int) (int, int) {
 	dur := func() int64 { return words[last].SourceEndMs - words[first].SourceStartMs }
 	for dur() < ViralClipMinMs && (first > 0 || last < len(words)-1) {
 		grew := false
-		if last < len(words)-1 && dur() < ViralClipTargetMs {
+		switch {
+		case last < len(words)-1 && dur() < ViralClipTargetMs:
 			last++
 			grew = true
-		} else if first > 0 {
+		case first > 0:
 			first--
 			grew = true
-		} else if last < len(words)-1 {
+		case last < len(words)-1:
 			last++
 			grew = true
 		}

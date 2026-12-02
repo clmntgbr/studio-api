@@ -1,7 +1,6 @@
 package subtitlestyle
 
 import (
-	domainsubtitlestyle "go-api/internal/domain/subtitlestyle"
 	"context"
 	"encoding/json"
 	"errors"
@@ -42,7 +41,7 @@ func (h *UpdateHandler) Handle(ctx context.Context, cmd UpdateCommand) (*domains
 		return nil, err
 	}
 	if s == nil {
-		return nil, domainsubtitlestyle.ErrNotFound
+		return nil, domainstyle.ErrNotFound
 	}
 	if cmd.Name != nil {
 		if *cmd.Name == "" {

@@ -28,8 +28,8 @@ type authenticateGetUserByExternalIDHandler interface {
 
 // compile-time checks
 var (
-	_ authenticateValidateTokenHandler     = (*authcmd.ValidateTokenHandler)(nil)
-	_ authenticateFetchUserHandler         = (*identitycmd.FetchUserHandler)(nil)
-	_ authenticateCreateUserHandler        = (*usercmd.CreateUserHandler)(nil)
+	_ authenticateValidateTokenHandler       = (*authcmd.ValidateTokenHandler)(nil)
+	_ authenticateFetchUserHandler           = (*identitycmd.FetchUserHandler)(nil)
+	_ authenticateCreateUserHandler          = (*usercmd.CreateUserHandler)(nil)
 	_ authenticateGetUserByExternalIDHandler = (*usercmd.GetUserByExternalIDHandler)(nil)
 )

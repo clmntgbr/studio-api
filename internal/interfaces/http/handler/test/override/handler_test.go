@@ -2,10 +2,11 @@ package overridetest
 
 import (
 	"errors"
-	domaindetection "go-api/internal/domain/detection"
-	domainmedia "go-api/internal/domain/media"
 	"net/http"
 	"testing"
+
+	domaindetection "go-api/internal/domain/detection"
+	domainmedia "go-api/internal/domain/media"
 
 	"go-api/internal/interfaces/http/testutil"
 )

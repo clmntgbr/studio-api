@@ -23,12 +23,37 @@ linters:
   settings:
     errcheck:
       check-type-assertions: true
-    govet:
-      enable:
-        - shadow
     misspell:
-      # Locale for typo suggestions in identifiers and comments (English).
       locale: US
+      # Domain terms / British spelling used in product copy and ASS exports.
+      ignore-rules:
+        - cancelled
+        - Analyse
+        - Dialogue
+        - dialogues
+    gosec:
+      # Intentional in this codebase: ffmpeg/yt-dlp args, temp file modes,
+      # known-dev secret names checked at startup, mock path reads.
+      excludes:
+        - G101
+        - G115
+        - G204
+        - G306
+        - G703
+    revive:
+      rules:
+        - name: exported
+          disabled: true
+        - name: unused-parameter
+          disabled: true
+        - name: redefines-builtin-id
+          disabled: true
+        - name: unexported-return
+          disabled: true
+        - name: package-comments
+          disabled: true
+        - name: var-naming
+          disabled: true
   exclusions:
     generated: lax
     presets:

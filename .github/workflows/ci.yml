@@ -334,9 +334,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
 
+      # Needs Dependency graph enabled (Settings → Code security).
+      # Skip PR comment to avoid 403 when GITHUB_TOKEN cannot write to PRs
+      # (common on Dependabot runs / org-restricted tokens).
       - name: Dependency review
         if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          comment-summary-in-pr: never
 
   build:
     name: Build

@@ -136,7 +136,7 @@ func main() {
 		log.Println("shutdown signal received")
 	case err := <-errCh:
 		if err != nil {
-			log.Fatalf("server listen failed: %v", err)
+			log.Printf("server listen failed: %v", err)
 		}
 		return
 	}

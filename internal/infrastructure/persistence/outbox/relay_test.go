@@ -12,9 +12,9 @@ import (
 )
 
 type stubOutbox struct {
-	mu     sync.Mutex
-	calls  int
-	fn     func(port.OutboxMessage) error
+	mu    sync.Mutex
+	calls int
+	fn    func(port.OutboxMessage) error
 }
 
 func (s *stubOutbox) StoreEvents(context.Context, []event.DomainEvent) error { return nil }

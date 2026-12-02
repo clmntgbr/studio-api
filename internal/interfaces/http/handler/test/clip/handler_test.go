@@ -2,10 +2,11 @@ package cliptest
 
 import (
 	"errors"
-	domainclip "go-api/internal/domain/clip"
-	domainmedia "go-api/internal/domain/media"
 	"net/http"
 	"testing"
+
+	domainclip "go-api/internal/domain/clip"
+	domainmedia "go-api/internal/domain/media"
 
 	"go-api/internal/interfaces/http/testutil"
 )

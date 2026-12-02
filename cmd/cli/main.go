@@ -2,8 +2,9 @@ package main
 
 import (
 	"fmt"
-	cliCommand "go-api/cmd/cli/command"
 	"os"
+
+	cliCommand "go-api/cmd/cli/command"
 
 	"github.com/spf13/cobra"
 )

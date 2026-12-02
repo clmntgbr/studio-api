@@ -6,8 +6,8 @@ import (
 
 	mediacmd "go-api/internal/application/command/media"
 	domainmedia "go-api/internal/domain/media"
-	domaintimeline "go-api/internal/domain/timeline"
 	"go-api/internal/domain/port"
+	domaintimeline "go-api/internal/domain/timeline"
 
 	"github.com/google/uuid"
 )
@@ -15,7 +15,7 @@ import (
 type ValidateCommand struct {
 	OwnerUserID uuid.UUID
 	MediaID     uuid.UUID
-	Version int
+	Version     int
 }
 
 type ValidateHandler struct {

@@ -6,8 +6,8 @@ import (
 
 	domaindetection "go-api/internal/domain/detection"
 	domainmedia "go-api/internal/domain/media"
-	appclock "go-api/internal/infrastructure/clock"
 	domaintimeline "go-api/internal/domain/timeline"
+	appclock "go-api/internal/infrastructure/clock"
 	eng "go-api/internal/timeline"
 
 	"github.com/google/uuid"

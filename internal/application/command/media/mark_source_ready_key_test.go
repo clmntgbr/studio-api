@@ -8,8 +8,8 @@ import (
 	"go-api/internal/application/messaging"
 	"go-api/internal/domain/event"
 	domainmedia "go-api/internal/domain/media"
-	appclock "go-api/internal/infrastructure/clock"
 	"go-api/internal/domain/port"
+	appclock "go-api/internal/infrastructure/clock"
 
 	"github.com/google/uuid"
 )
@@ -60,7 +60,9 @@ func (k *keyCheckMediaRepo) UpdateStep(context.Context, *domainmedia.ProcessingS
 func (k *keyCheckMediaRepo) GetStep(context.Context, uuid.UUID, domainmedia.StepKind) (*domainmedia.ProcessingStep, error) {
 	return nil, nil
 }
-func (k *keyCheckMediaRepo) SaveStepRun(context.Context, *domainmedia.ProcessingStepRun) error { return nil }
+func (k *keyCheckMediaRepo) SaveStepRun(context.Context, *domainmedia.ProcessingStepRun) error {
+	return nil
+}
 
 type noopOutbox struct{}
 

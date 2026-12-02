@@ -212,7 +212,6 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 		}
 	}
 
-	planSegs := make([]renderplan.Segment, 0, len(workSegs))
 	var cropPathKey *string
 	for _, s := range workSegs {
 		m, err := h.media.GetByID(ctx, s.MediaFileID)
@@ -222,11 +221,6 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 		if m == nil || m.StorageKey == nil || *m.StorageKey == "" {
 			return nil, errors.New("media source not ready")
 		}
-		planSegs = append(planSegs, renderplan.Segment{
-			MediaKey:   *m.StorageKey,
-			SrcStartMs: s.SourceStartMs,
-			SrcEndMs:   s.SourceEndMs,
-		})
 		if cropPathKey == nil && (preset.CropMode == "face_track" || preset.CropMode == "speaker_track") {
 			if asset, err := h.media.GetAssetByKind(ctx, m.ID, domainmedia.AssetKindCropPath); err == nil && asset != nil && asset.StorageKey != "" {
 				key := asset.StorageKey

@@ -10,9 +10,9 @@ import (
 	domainclip "go-api/internal/domain/clip"
 	domainpreset "go-api/internal/domain/outputpreset"
 	"go-api/internal/domain/port"
-	appclock "go-api/internal/infrastructure/clock"
 	domainrender "go-api/internal/domain/render"
 	domaintimeline "go-api/internal/domain/timeline"
+	appclock "go-api/internal/infrastructure/clock"
 
 	"github.com/google/uuid"
 )
@@ -93,9 +93,9 @@ type failingRenderJobs struct {
 }
 
 func (f *failingRenderJobs) PublishFetchJob(context.Context, string, string) error { panic("unused") }
-func (f *failingRenderJobs) PublishProbeJob(context.Context, string, string) error  { panic("unused") }
-func (f *failingRenderJobs) PublishAudioJob(context.Context, string, string) error  { panic("unused") }
-func (f *failingRenderJobs) PublishProxyJob(context.Context, string, string) error  { panic("unused") }
+func (f *failingRenderJobs) PublishProbeJob(context.Context, string, string) error { panic("unused") }
+func (f *failingRenderJobs) PublishAudioJob(context.Context, string, string) error { panic("unused") }
+func (f *failingRenderJobs) PublishProxyJob(context.Context, string, string) error { panic("unused") }
 func (f *failingRenderJobs) PublishWaveformJob(context.Context, string, string) error {
 	panic("unused")
 }
@@ -111,7 +111,9 @@ func (f *failingRenderJobs) PublishTextJob(context.Context, string, string, port
 func (f *failingRenderJobs) PublishLLMJob(context.Context, string, string, port.LLMJobOptions) error {
 	panic("unused")
 }
-func (f *failingRenderJobs) PublishScenesJob(context.Context, string, string, int) error { panic("unused") }
+func (f *failingRenderJobs) PublishScenesJob(context.Context, string, string, int) error {
+	panic("unused")
+}
 func (f *failingRenderJobs) PublishRenderJob(_ context.Context, _ string, _ json.RawMessage) error {
 	f.calls++
 	if f.failClip != uuid.Nil {
@@ -246,9 +248,9 @@ type failOnNthRenderJobs struct {
 }
 
 func (p *failOnNthRenderJobs) PublishFetchJob(context.Context, string, string) error { panic("unused") }
-func (p *failOnNthRenderJobs) PublishProbeJob(context.Context, string, string) error  { panic("unused") }
-func (p *failOnNthRenderJobs) PublishAudioJob(context.Context, string, string) error  { panic("unused") }
-func (p *failOnNthRenderJobs) PublishProxyJob(context.Context, string, string) error  { panic("unused") }
+func (p *failOnNthRenderJobs) PublishProbeJob(context.Context, string, string) error { panic("unused") }
+func (p *failOnNthRenderJobs) PublishAudioJob(context.Context, string, string) error { panic("unused") }
+func (p *failOnNthRenderJobs) PublishProxyJob(context.Context, string, string) error { panic("unused") }
 func (p *failOnNthRenderJobs) PublishWaveformJob(context.Context, string, string) error {
 	panic("unused")
 }
@@ -264,7 +266,9 @@ func (p *failOnNthRenderJobs) PublishTextJob(context.Context, string, string, po
 func (p *failOnNthRenderJobs) PublishLLMJob(context.Context, string, string, port.LLMJobOptions) error {
 	panic("unused")
 }
-func (p *failOnNthRenderJobs) PublishScenesJob(context.Context, string, string, int) error { panic("unused") }
+func (p *failOnNthRenderJobs) PublishScenesJob(context.Context, string, string, int) error {
+	panic("unused")
+}
 func (p *failOnNthRenderJobs) PublishRenderJob(context.Context, string, json.RawMessage) error {
 	p.n++
 	if p.n >= p.failOn {

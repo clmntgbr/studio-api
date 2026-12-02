@@ -16,7 +16,7 @@ import (
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 
-		_ = godotenv.Load()
+	_ = godotenv.Load()
 	cfg, err := renderworker.LoadConfigFromEnv()
 	if err != nil {
 		log.Fatalf("config: %v", err)

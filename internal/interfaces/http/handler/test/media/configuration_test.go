@@ -2,9 +2,10 @@ package mediatest
 
 import (
 	"errors"
-	domainmedia "go-api/internal/domain/media"
 	"net/http"
 	"testing"
+
+	domainmedia "go-api/internal/domain/media"
 
 	"go-api/internal/interfaces/http/presenter"
 	"go-api/internal/interfaces/http/testutil"

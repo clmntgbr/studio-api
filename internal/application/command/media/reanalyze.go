@@ -15,7 +15,7 @@ import (
 type ReanalyzeCommand struct {
 	OwnerUserID uuid.UUID
 	MediaID     uuid.UUID
-	Steps   []string // empty = silence only when threshold-related
+	Steps       []string // empty = silence only when threshold-related
 }
 
 type ReanalyzeHandler struct {

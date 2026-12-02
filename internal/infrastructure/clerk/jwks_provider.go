@@ -2,8 +2,9 @@ package clerk
 
 import (
 	"fmt"
-	"go-api/internal/infrastructure/config"
 	"time"
+
+	"go-api/internal/infrastructure/config"
 
 	"github.com/MicahParks/keyfunc/v2"
 	"github.com/golang-jwt/jwt/v5"

@@ -1,12 +1,11 @@
 COMPOSE_DEV := docker compose -f compose.dev.yaml
 
-# Always-on app processes (excludes profile-only denoise/gpu workers)
 APP_SERVICES := api worker \
 	worker-fetch worker-media worker-silence worker-transcribe worker-text worker-llm worker-scenes \
-	worker-analyze worker-reframe worker-render worker-translate
+	worker-reframe worker-render
 
 PIPELINE_WORKERS := worker-fetch worker-media worker-silence worker-transcribe worker-text worker-llm worker-scenes \
-	worker-analyze worker-reframe worker-render worker-translate
+	worker-reframe worker-render
 
 # ============================================
 # Development (compose.dev.yaml)
@@ -42,9 +41,6 @@ worker-fetch-logs:
 worker-media-logs:
 	$(COMPOSE_DEV) logs -f worker-media
 
-worker-denoise-logs:
-	$(COMPOSE_DEV) --profile denoise logs -f worker-denoise
-
 worker-transcribe-logs:
 	$(COMPOSE_DEV) logs -f worker-transcribe
 
@@ -60,27 +56,14 @@ worker-scenes-logs:
 worker-silence-logs:
 	$(COMPOSE_DEV) logs -f worker-silence
 
-worker-detect-logs:
-	$(COMPOSE_DEV) --profile legacy logs -f worker-detect
-
-worker-analyze-logs:
-	$(COMPOSE_DEV) logs -f worker-analyze
-
 worker-reframe-logs:
 	$(COMPOSE_DEV) logs -f worker-reframe
 
 worker-render-logs:
 	$(COMPOSE_DEV) logs -f worker-render
 
-worker-translate-logs:
-	$(COMPOSE_DEV) logs -f worker-translate
-
 dev-restart:
 	$(COMPOSE_DEV) restart $(APP_SERVICES)
-
-# Optional profile workers
-dev-denoise:
-	$(COMPOSE_DEV) --profile denoise up -d worker-denoise
 
 # Publish a sample job.fetch to studio.jobs (requires rabbitmqadmin / curl + python).
 # Usage: make fetch-sample URL='https://www.youtube.com/watch?v=...'
@@ -108,7 +91,7 @@ coverage-html: coverage
 	$(COMPOSE_DEV) exec api go tool cover -html=coverage.out -o coverage.html
 
 unit-tests:
-	$(COMPOSE_DEV) exec api go test ./internal/domain/... ./internal/application/... ./internal/infrastructure/... ./internal/pipeline/... ./internal/studio/... ./internal/fetch/... ./internal/media/... ./internal/workerstub/... ./cmd/... -race -count=1
+	$(COMPOSE_DEV) exec api go test ./internal/domain/... ./internal/application/... ./internal/infrastructure/... ./internal/pipeline/... ./internal/studio/... ./internal/fetch/... ./internal/media/... ./cmd/... -race -count=1
 
 # ============================================
 # CLI Commands (via Docker)

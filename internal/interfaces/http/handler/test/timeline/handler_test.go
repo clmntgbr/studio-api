@@ -2,10 +2,11 @@ package timelinetest
 
 import (
 	"errors"
-	domainmedia "go-api/internal/domain/media"
-	domaintimeline "go-api/internal/domain/timeline"
 	"net/http"
 	"testing"
+
+	domainmedia "go-api/internal/domain/media"
+	domaintimeline "go-api/internal/domain/timeline"
 
 	"go-api/internal/interfaces/http/presenter"
 	"go-api/internal/interfaces/http/testutil"

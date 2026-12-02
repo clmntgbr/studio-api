@@ -1,6 +1,7 @@
 package media
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -45,5 +46,5 @@ func TestUploadSourceExtension(t *testing.T) {
 }
 
 func errorsIsInvalidExt(err error) bool {
-	return err == ErrInvalidUploadExtension
+	return errors.Is(err, ErrInvalidUploadExtension)
 }

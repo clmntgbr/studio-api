@@ -13,9 +13,9 @@ import (
 )
 
 type AuthenticateMiddleware struct {
-	validateTokenHandler        authenticateValidateTokenHandler
-	fetchUserHandler            authenticateFetchUserHandler
-	createUserHandler           authenticateCreateUserHandler
+	validateTokenHandler       authenticateValidateTokenHandler
+	fetchUserHandler           authenticateFetchUserHandler
+	createUserHandler          authenticateCreateUserHandler
 	getUserByExternalIDHandler authenticateGetUserByExternalIDHandler
 }
 
@@ -26,9 +26,9 @@ func NewAuthenticateMiddleware(
 	getUserByExternalIDHandler authenticateGetUserByExternalIDHandler,
 ) *AuthenticateMiddleware {
 	return &AuthenticateMiddleware{
-		validateTokenHandler:        validateTokenHandler,
-		fetchUserHandler:            fetchUserHandler,
-		createUserHandler:           createUserHandler,
+		validateTokenHandler:       validateTokenHandler,
+		fetchUserHandler:           fetchUserHandler,
+		createUserHandler:          createUserHandler,
 		getUserByExternalIDHandler: getUserByExternalIDHandler,
 	}
 }

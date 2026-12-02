@@ -25,12 +25,9 @@ func FormatSMPTE(ms int64, fps float64) string {
 }
 
 // FormatFCPDuration formats milliseconds as a rational seconds string for FCPXML (e.g. "3000/30000s").
-func FormatFCPDuration(ms int64, fps float64) string {
+func FormatFCPDuration(ms int64, _ float64) string {
 	if ms < 0 {
 		ms = 0
-	}
-	if fps <= 0 {
-		fps = 30
 	}
 	// Use 1/1000s ticks for stable ms mapping.
 	return fmt.Sprintf("%d/1000s", ms)

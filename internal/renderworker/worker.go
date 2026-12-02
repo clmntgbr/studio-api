@@ -659,14 +659,6 @@ func resolveDrawtextFont(fontsDir string) string {
 	return ""
 }
 
-func escapeDrawtext(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `'`, `\'`)
-	s = strings.ReplaceAll(s, `:`, `\:`)
-	s = strings.ReplaceAll(s, "%", "%%")
-	return s
-}
-
 func estimateDurationMs(plan renderplan.Plan) int64 {
 	var total int64
 	for _, s := range plan.Segments {

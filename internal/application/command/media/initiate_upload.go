@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 
@@ -13,9 +14,9 @@ import (
 type InitiateUploadCommand struct {
 	OwnerUserID uuid.UUID
 	Filename    string
-	MimeType  string
-	SizeBytes int64
-	PartCount int32
+	MimeType    string
+	SizeBytes   int64
+	PartCount   int32
 }
 
 type InitiateUploadResult struct {

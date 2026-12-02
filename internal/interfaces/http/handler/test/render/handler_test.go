@@ -2,13 +2,14 @@ package rendertest
 
 import (
 	"errors"
-	domainrender "go-api/internal/domain/render"
-	"go-api/internal/interfaces/http/handler"
-	domaintimeline "go-api/internal/domain/timeline"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+
+	domainrender "go-api/internal/domain/render"
+	domaintimeline "go-api/internal/domain/timeline"
+	"go-api/internal/interfaces/http/handler"
 
 	queryrender "go-api/internal/application/query/render"
 	"go-api/internal/domain/port"

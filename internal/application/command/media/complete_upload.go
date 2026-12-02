@@ -13,8 +13,8 @@ import (
 type CompleteUploadCommand struct {
 	OwnerUserID uuid.UUID
 	MediaID     uuid.UUID
-	UploadID string
-	Parts    []port.CompletedUploadPart
+	UploadID    string
+	Parts       []port.CompletedUploadPart
 }
 
 // CompleteUploadHandler assembles multipart parts in MinIO.

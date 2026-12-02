@@ -14,8 +14,6 @@ Go workers live under `cmd/worker-*` and `internal/*`. This directory holds **Py
 | **Env** | `RABBITMQ_URL`, `S3_*`, `WORK_DIR`, `SCENES_CONTENT_THRESHOLD` (default `27`) |
 | **Artifacts** | `media/{id}/analysis/scenes.json` (+ related keys from worker) |
 
-The Go binary `cmd/worker-scenes` is intentionally a stub; production uses the Python image.
-
 ## `workers/reframe` → `worker-reframe`
 
 | Item | Value |

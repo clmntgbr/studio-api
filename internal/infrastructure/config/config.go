@@ -121,7 +121,7 @@ func getEnv(key string) string {
 		return value
 	}
 
-	log.Panicf("required environment variable %s is not set", key)
+	log.Panic("required environment variable " + key + " is not set")
 	return ""
 }
 
@@ -141,22 +141,6 @@ func getEnvBool(key string) bool {
 	return value == "true"
 }
 
-func getEnvInt(key string) int {
-	value := os.Getenv(key)
-	if value == "" {
-		log.Panicf("required environment variable %s is not set", key)
-		return 0
-	}
-
-	parsedValue, err := strconv.Atoi(value)
-	if err != nil {
-		log.Panicf("invalid integer for %s: %q", key, value)
-		return 0
-	}
-
-	return parsedValue
-}
-
 func getEnvIntOrDefault(key string, defaultValue int) int {
 	value := os.Getenv(key)
 	if value == "" {
@@ -164,7 +148,7 @@ func getEnvIntOrDefault(key string, defaultValue int) int {
 	}
 	parsedValue, err := strconv.Atoi(value)
 	if err != nil {
-		log.Panicf("invalid integer for %s: %q", key, value)
+		log.Panic("invalid integer for " + key + ": " + strconv.Quote(value))
 		return 0
 	}
 	return parsedValue
@@ -177,7 +161,7 @@ func getEnvDuration(key string, defaultValue time.Duration) time.Duration {
 	}
 	parsed, err := time.ParseDuration(value)
 	if err != nil {
-		log.Panicf("invalid duration for %s: %q", key, value)
+		log.Panic("invalid duration for " + key + ": " + strconv.Quote(value))
 		return 0
 	}
 	return parsed

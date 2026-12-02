@@ -6,8 +6,8 @@ import (
 	"errors"
 	"strings"
 
-	domainstyle "go-api/internal/domain/subtitlestyle"
 	"go-api/internal/domain/port"
+	domainstyle "go-api/internal/domain/subtitlestyle"
 
 	"github.com/google/uuid"
 )

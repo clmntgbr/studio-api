@@ -2,10 +2,11 @@ package timelinetest
 
 import (
 	"errors"
-	domaintimeline "go-api/internal/domain/timeline"
 	"io"
 	"net/http"
 	"testing"
+
+	domaintimeline "go-api/internal/domain/timeline"
 
 	"go-api/internal/interfaces/http/testutil"
 )

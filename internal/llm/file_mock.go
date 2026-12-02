@@ -42,11 +42,7 @@ func (a *FileMockAnalyzer) Analyze(ctx context.Context, words []Word, tasks []st
 			a.err = fmt.Errorf("parse llm mock: %w", err)
 			return
 		}
-		if out.Provider == "" {
-			out.Provider = "mock"
-		} else {
-			out.Provider = "mock"
-		}
+		out.Provider = "mock"
 		if out.Sponsors == nil {
 			out.Sponsors = []SponsorHit{}
 		}

@@ -32,15 +32,6 @@ Product design lives in [docs/docs.md](docs/docs.md).
 
 Plus `api` (HTTP) and `worker` (outbox / domain events / results).
 
-### Optional / legacy compose profiles
-
-These services are **not** started by default in `compose.yaml` / `compose.dev.yaml`:
-
-| Service | Profile | Enable |
-| --- | --- | --- |
-| `worker-detect` | `legacy` | `docker compose --profile legacy up -d worker-detect` (or `COMPOSE_PROFILES=legacy make dev`) |
-| `worker-denoise` | `denoise` | `docker compose --profile denoise up -d worker-denoise` |
-
 ## Getting started
 
 ```bash

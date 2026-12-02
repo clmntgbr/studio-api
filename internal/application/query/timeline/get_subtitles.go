@@ -1,7 +1,6 @@
 package timeline
 
 import (
-	domainsubtitlestyle "go-api/internal/domain/subtitlestyle"
 	"context"
 	"errors"
 
@@ -19,8 +18,8 @@ import (
 type GetSubtitlesQuery struct {
 	OwnerUserID uuid.UUID // zero skips ownership (internal render burn-in)
 	MediaID     uuid.UUID
-	StyleID *uuid.UUID
-	Format  string // ass | srt
+	StyleID     *uuid.UUID
+	Format      string // ass | srt
 	// Optional PlayRes override (render burn-in uses the output preset size).
 	PlayResX int
 	PlayResY int
@@ -87,7 +86,7 @@ func (h *GetSubtitlesHandler) Handle(ctx context.Context, q GetSubtitlesQuery) (
 			return "", "", err
 		}
 		if style == nil {
-			return "", "", domainsubtitlestyle.ErrNotFound
+			return "", "", domainstyle.ErrNotFound
 		}
 	}
 

@@ -16,7 +16,7 @@ import (
 type GetExportQuery struct {
 	OwnerUserID uuid.UUID
 	MediaID     uuid.UUID
-	Format  string // fcpxml | edl | otio | premiere
+	Format      string // fcpxml | edl | otio | premiere
 }
 
 type GetExportHandler struct {

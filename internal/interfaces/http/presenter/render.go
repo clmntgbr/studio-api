@@ -80,7 +80,7 @@ type RenderBatchResponse struct {
 	StartedAt     *time.Time       `json:"startedAt,omitempty"`
 	CompletedAt   *time.Time       `json:"completedAt,omitempty"`
 	Outputs       []RenderResponse `json:"outputs"`
-	FailedClipIds []string         `json:"failedClipIds,omitempty"`
+	FailedClipIDs []string         `json:"failedClipIds,omitempty"`
 }
 
 func NewRenderResponse(r *domainrender.Render) RenderResponse {
@@ -142,7 +142,7 @@ func NewRenderBatchResponse(b *domainrender.Batch) RenderBatchResponse {
 		StartedAt:     b.StartedAt,
 		CompletedAt:   b.CompletedAt,
 		Outputs:       outputs,
-		FailedClipIds: failed,
+		FailedClipIDs: failed,
 	}
 }
 

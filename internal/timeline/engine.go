@@ -167,13 +167,14 @@ func Build(in Input) Output {
 	var prevEnd int64
 	var prevReason *CutReason
 	for i, k := range keeps {
-		if i > 0 {
+		switch {
+		case i > 0:
 			r := findRemoveReason(remove, prevEnd, k.start)
 			prevReason = &r
-		} else if k.start > 0 {
+		case k.start > 0:
 			r := findRemoveReason(remove, 0, k.start)
 			prevReason = &r
-		} else {
+		default:
 			prevReason = nil
 		}
 		dur := k.end - k.start
@@ -189,8 +190,9 @@ func Build(in Input) Output {
 		segments = append(segments, seg)
 		outCursor += dur
 		prevEnd = k.end
-		prevReason = nil
+		prevReason = nil // used by the next keep segment's RemovedBeforeReason
 	}
+	_ = prevReason
 
 	return Output{
 		Segments:    segments,

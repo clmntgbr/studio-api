@@ -156,11 +156,11 @@ func NewFromURL(clk port.Clock, ownerUserID uuid.UUID, rawURL string, position i
 		ID:          uuid.New(),
 		OwnerUserID: ownerUserID,
 		Position:    position,
-		SourceKind: SourceKindURL,
-		SourceURL:  &u,
-		Status:     StatusFetching,
-		CreatedAt:  now,
-		UpdatedAt:  now,
+		SourceKind:  SourceKindURL,
+		SourceURL:   &u,
+		Status:      StatusFetching,
+		CreatedAt:   now,
+		UpdatedAt:   now,
 	}
 	m.recordEvent(MediaFetchRequested{
 		ID:        uuid.New().String(),

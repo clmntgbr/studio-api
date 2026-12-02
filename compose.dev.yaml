@@ -123,13 +123,6 @@ services:
       MEDIA_PREFETCH_WAVEFORM: ${MEDIA_PREFETCH_WAVEFORM:-4}
     networks: [backend]
 
-  worker-denoise:
-    <<: *pipeline-worker
-    container_name: worker-denoise
-    command: ["go", "run", "./cmd/worker-denoise"]
-    profiles: [denoise]
-    networks: [backend]
-
   worker-transcribe:
     <<: *pipeline-worker
     container_name: worker-transcribe
@@ -198,19 +191,6 @@ services:
       MOCK_EXTERNAL_DIR: ${MOCK_EXTERNAL_DIR:-/app/testdata/mocks/external}
     networks: [egress, backend]
 
-  worker-detect:
-    <<: *pipeline-worker
-    container_name: worker-detect
-    command: ["go", "run", "./cmd/worker-detect"]
-    profiles: [legacy]
-    networks: [backend]
-
-  worker-analyze:
-    <<: *pipeline-worker
-    container_name: worker-analyze
-    command: ["go", "run", "./cmd/worker-analyze"]
-    networks: [egress, backend]
-
   worker-reframe:
     container_name: worker-reframe
     build:
@@ -241,12 +221,6 @@ services:
       # Alpine font-dejavu path (drawtext/ass burn-in).
       FONTS_DIR: ${FONTS_DIR:-/usr/share/fonts/studio}
     networks: [backend]
-
-  worker-translate:
-    <<: *pipeline-worker
-    container_name: worker-translate
-    command: ["go", "run", "./cmd/worker-translate"]
-    networks: [egress, backend]
 
   database:
     container_name: datastore

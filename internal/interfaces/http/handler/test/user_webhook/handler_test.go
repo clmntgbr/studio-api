@@ -1,9 +1,11 @@
 package userwebhooktest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"testing"
 
@@ -118,8 +120,12 @@ func executeWebhook(t *testing.T, h *handler.UserWebhookHandler, event dto.Clerk
 	if err != nil {
 		t.Fatalf("perform request: %v", err)
 	}
-	// Close after the test (not before DecodeJSONMap reads the body).
-	t.Cleanup(func() { _ = resp.Body.Close() })
+	raw, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(raw))
 	return resp
 }
 
@@ -185,6 +191,7 @@ func TestUserWebhookHandler_Execute_UserCreated_Success(t *testing.T) {
 	})
 
 	resp := executeWebhook(t, h, clerkEvent("user.created", sampleUserCreatedData()))
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusCreated)
 	}
@@ -214,6 +221,7 @@ func TestUserWebhookHandler_Execute_UserCreated_HandlerError_Internal(t *testing
 	})
 
 	resp := executeWebhook(t, h, clerkEvent("user.created", sampleUserCreatedData()))
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusInternalServerError)
 	}
@@ -236,6 +244,7 @@ func TestUserWebhookHandler_Execute_UserUpdated_Success(t *testing.T) {
 	})
 
 	resp := executeWebhook(t, h, clerkEvent("user.updated", sampleUserUpdatedData()))
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusNoContent)
 	}
@@ -263,6 +272,7 @@ func TestUserWebhookHandler_Execute_UserUpdated_UserNotFound_Provisions(t *testi
 
 	// A 404 here would make Svix retry the same event forever: provision and ack.
 	resp := executeWebhook(t, h, clerkEvent("user.updated", sampleUserUpdatedData()))
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusNoContent)
 	}
@@ -286,6 +296,7 @@ func TestUserWebhookHandler_Execute_UserUpdated_HandlerError_Internal(t *testing
 	})
 
 	resp := executeWebhook(t, h, clerkEvent("user.updated", sampleUserUpdatedData()))
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusInternalServerError)
 	}
@@ -301,6 +312,7 @@ func TestUserWebhookHandler_Execute_UserDeleted_Success(t *testing.T) {
 	h := newUserWebhookHandler(userWebhookMocks{deleteUser: deleteUser})
 
 	resp := executeWebhook(t, h, clerkEvent("user.deleted", map[string]string{"id": "clerk_123"}))
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusNoContent)
 	}
@@ -317,6 +329,7 @@ func TestUserWebhookHandler_Execute_UserDeleted_HandlerError_Internal(t *testing
 	h := newUserWebhookHandler(userWebhookMocks{deleteUser: deleteUser})
 
 	resp := executeWebhook(t, h, clerkEvent("user.deleted", map[string]string{"id": "clerk_123"}))
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusInternalServerError)
 	}
@@ -339,6 +352,7 @@ func TestUserWebhookHandler_Execute_InvalidPayload_BadRequest(t *testing.T) {
 	}
 
 	resp := executeWebhook(t, h, event)
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusBadRequest)
 	}
@@ -361,6 +375,7 @@ func TestUserWebhookHandler_Execute_UserCreated_AlreadyExists(t *testing.T) {
 	})
 
 	resp := executeWebhook(t, h, clerkEvent("user.created", sampleUserCreatedData()))
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusCreated)
 	}
@@ -380,6 +395,7 @@ func TestUserWebhookHandler_Execute_UserCreated_GetUserError(t *testing.T) {
 	})
 
 	resp := executeWebhook(t, h, clerkEvent("user.created", sampleUserCreatedData()))
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusInternalServerError)
 	}
@@ -392,6 +408,7 @@ func TestUserWebhookHandler_Execute_UserUpdated_GetUserError(t *testing.T) {
 	h := newUserWebhookHandler(userWebhookMocks{getByExternalID: getByExternalID})
 
 	resp := executeWebhook(t, h, clerkEvent("user.updated", sampleUserUpdatedData()))
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusInternalServerError)
 	}
@@ -409,6 +426,7 @@ func TestUserWebhookHandler_Execute_UserUpdated_InvalidPayload(t *testing.T) {
 	}
 
 	resp := executeWebhook(t, h, event)
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusBadRequest)
 	}
@@ -426,6 +444,7 @@ func TestUserWebhookHandler_Execute_UserDeleted_InvalidPayload(t *testing.T) {
 	}
 
 	resp := executeWebhook(t, h, event)
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusBadRequest)
 	}
@@ -435,6 +454,7 @@ func TestUserWebhookHandler_Execute_UnknownEventType(t *testing.T) {
 	h := newUserWebhookHandler(userWebhookMocks{})
 
 	resp := executeWebhook(t, h, clerkEvent("organization.created", map[string]string{"id": "org_123"}))
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status: got %d want %d", resp.StatusCode, http.StatusOK)
 	}
@@ -469,6 +489,7 @@ func TestUserWebhookHandler_Execute_UserCreated_ValidationError(t *testing.T) {
 	delete(data, "banned")
 
 	resp := executeWebhook(t, h, clerkEvent("user.created", data))
+	defer resp.Body.Close()
 	assertValidationFailed(t, resp, "banned")
 }
 
@@ -479,6 +500,7 @@ func TestUserWebhookHandler_Execute_UserUpdated_ValidationError(t *testing.T) {
 	delete(data, "id")
 
 	resp := executeWebhook(t, h, clerkEvent("user.updated", data))
+	defer resp.Body.Close()
 	assertValidationFailed(t, resp, "id")
 }
 
@@ -486,5 +508,6 @@ func TestUserWebhookHandler_Execute_UserDeleted_ValidationError(t *testing.T) {
 	h := newUserWebhookHandler(userWebhookMocks{})
 
 	resp := executeWebhook(t, h, clerkEvent("user.deleted", map[string]string{}))
+	defer resp.Body.Close()
 	assertValidationFailed(t, resp, "id")
 }

@@ -6,16 +6,9 @@ import (
 
 	domaindetection "go-api/internal/domain/detection"
 	domainmedia "go-api/internal/domain/media"
-	"go-api/internal/domain/paginate"
 	"go-api/internal/domain/port"
 	eng "go-api/internal/timeline"
 )
-
-func paginateAll() paginate.PaginateQuery {
-	q := paginate.PaginateQuery{Limit: 100, Page: 1, SortBy: "position", OrderBy: paginate.OrderByAsc}
-	q.Normalize()
-	return q
-}
 
 func buildForMedia(
 	ctx context.Context,

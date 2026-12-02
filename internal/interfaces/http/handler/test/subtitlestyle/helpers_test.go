@@ -17,7 +17,6 @@ import (
 
 var testStyleID = uuid.MustParse("01960000-0000-7000-8000-000000000006")
 
-
 type mockCreate struct {
 	calls int
 	last  cmdstyle.CreateCommand

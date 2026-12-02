@@ -169,12 +169,6 @@ services:
     deploy:
       replicas: 1
 
-  worker-denoise:
-    <<: *pipeline-worker
-    command: ["./worker-denoise"]
-    profiles: [denoise]
-    networks: [backend]
-
   worker-transcribe:
     <<: *pipeline-worker
     command: ["./worker-transcribe"]
@@ -247,19 +241,6 @@ services:
     deploy:
       replicas: 2
 
-  worker-detect:
-    <<: *pipeline-worker
-    command: ["./worker-detect"]
-    profiles: [legacy]
-    networks: [backend]
-
-  worker-analyze:
-    <<: *pipeline-worker
-    command: ["./worker-analyze"]
-    networks: [egress, backend]
-    deploy:
-      replicas: 2
-
   worker-reframe:
     build:
       context: .
@@ -288,11 +269,6 @@ services:
       WORK_DIR: ${WORK_DIR:-/tmp/work}
       FONTS_DIR: ${FONTS_DIR:-/fonts}
     networks: [backend]
-
-  worker-translate:
-    <<: *pipeline-worker
-    command: ["./worker-translate"]
-    networks: [egress, backend]
 
   rabbitmq:
     image: rabbitmq:3.13.7-management-alpine@sha256:606d8c0d6b3c18d1da9afc53bc7cdb2a8d5486df91b5a9830e9e07626c9ae281

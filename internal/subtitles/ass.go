@@ -32,7 +32,7 @@ func GenerateASS(words []TimedWord, style Style) string {
 		}
 		for i := range line.words {
 			start := line.words[i].OutputStartMs
-			end := start
+			var end int64
 			if i+1 < len(line.words) {
 				end = line.words[i+1].OutputStartMs
 			} else {

@@ -6,8 +6,8 @@ import (
 	mediacmd "go-api/internal/application/command/media"
 	domaindetection "go-api/internal/domain/detection"
 	domainmedia "go-api/internal/domain/media"
-	domaintimeline "go-api/internal/domain/timeline"
 	"go-api/internal/domain/port"
+	domaintimeline "go-api/internal/domain/timeline"
 	eng "go-api/internal/timeline"
 
 	"github.com/google/uuid"

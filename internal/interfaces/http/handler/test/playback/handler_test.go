@@ -2,11 +2,12 @@ package playbacktest
 
 import (
 	"errors"
-	domainmedia "go-api/internal/domain/media"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+
+	domainmedia "go-api/internal/domain/media"
 
 	querymedia "go-api/internal/application/query/media"
 	"go-api/internal/domain/port"
