@@ -35,7 +35,7 @@ func LoadConfigFromEnv() (Config, error) {
 		MediaBucket:  envOr("S3_BUCKET_MEDIA", "media"),
 		RenderBucket: envOr("S3_BUCKET_RENDERS", "renders"),
 		WorkDir:      envOr("WORK_DIR", "/tmp/work"),
-		FontsDir:     envOr("FONTS_DIR", "/usr/share/fonts/dejavu"),
+		FontsDir:     envOr("FONTS_DIR", "/usr/share/fonts/studio"),
 		S3: s3store.Config{
 			Endpoint:  os.Getenv("S3_ENDPOINT"),
 			Region:    envOr("S3_REGION", "us-east-1"),
@@ -641,11 +641,11 @@ func escapeDrawtextFontPath(p string) string {
 }
 
 func resolveDrawtextFont(fontsDir string) string {
-	// Alpine 3.22+ ships font-dejavu under /usr/share/fonts/dejavu;
-	// older images and Debian use ttf-dejavu / truetype/dejavu.
+	// Prefer studio bundle (DejaVu + OFL heavies), then Alpine/Debian paths.
 	candidates := []string{
 		filepath.Join(fontsDir, "DejaVuSans.ttf"),
 		filepath.Join(fontsDir, "dejavu", "DejaVuSans.ttf"),
+		"/usr/share/fonts/studio/DejaVuSans.ttf",
 		"/usr/share/fonts/dejavu/DejaVuSans.ttf",
 		"/usr/share/fonts/ttf-dejavu/DejaVuSans.ttf",
 		"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",

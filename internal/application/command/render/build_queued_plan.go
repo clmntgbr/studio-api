@@ -239,5 +239,5 @@ func envOrFontsDir() string {
 	if v := os.Getenv("FONTS_DIR"); v != "" {
 		return v
 	}
-	return "/usr/share/fonts/dejavu"
+	return "/usr/share/fonts/studio"
 }

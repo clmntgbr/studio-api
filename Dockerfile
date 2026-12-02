@@ -22,7 +22,12 @@ FROM base AS development
 RUN apk add --no-cache ffmpeg curl ca-certificates python3 fontconfig ttf-dejavu \
     && curl -fsSL -o /usr/local/bin/yt-dlp \
       https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp \
-    && chmod a+rx /usr/local/bin/yt-dlp
+    && chmod a+rx /usr/local/bin/yt-dlp \
+    && mkdir -p /usr/share/fonts/studio \
+    && cp /usr/share/fonts/dejavu/*.ttf /usr/share/fonts/studio/ \
+    && cp fonts/captions/*.ttf /usr/share/fonts/studio/ \
+    && fc-cache -f
+ENV FONTS_DIR=/usr/share/fonts/studio
 
 RUN go install github.com/air-verse/air@v1.67.1
 RUN go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
@@ -132,10 +137,17 @@ USER appuser
 CMD ["./worker-silence"]
 
 
-# Render master encode needs ffmpeg.
+# Render master encode needs ffmpeg + caption fonts (DejaVu + OFL heavies).
 FROM production AS worker-render
 USER root
-RUN apk --no-cache add ffmpeg ca-certificates fontconfig ttf-dejavu
+COPY fonts/captions/*.ttf /tmp/caption-fonts/
+RUN apk --no-cache add ffmpeg ca-certificates fontconfig ttf-dejavu \
+    && mkdir -p /usr/share/fonts/studio \
+    && cp /usr/share/fonts/dejavu/*.ttf /usr/share/fonts/studio/ \
+    && cp /tmp/caption-fonts/*.ttf /usr/share/fonts/studio/ \
+    && rm -rf /tmp/caption-fonts \
+    && fc-cache -f
+ENV FONTS_DIR=/usr/share/fonts/studio
 USER appuser
 CMD ["./worker-render"]
 

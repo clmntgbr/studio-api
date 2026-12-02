@@ -23,7 +23,7 @@ type Style struct {
 }
 
 // DefaultStyle returns a karaoke-friendly white/yellow bottom style.
-// Font family must exist under FONTS_DIR (DejaVu on Alpine worker images).
+// Font family must exist under FONTS_DIR (DejaVu + OFL heavies in studio bundle).
 // VerticalPercent stays nil so Position + MarginV remain the fallback;
 // free Y comes only from subtitle_style.settings.verticalPercent.
 func DefaultStyle() Style {
