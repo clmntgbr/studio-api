@@ -1,7 +1,7 @@
 # ============================================
 # Base stage - Common dependencies
 # ============================================
-FROM golang:1.26-alpine AS base
+FROM golang:1.27-alpine AS base
 
 WORKDIR /app
 
@@ -75,7 +75,7 @@ RUN set -eu; \
 # Runtime base - shared by every production image
 # ============================================
 # Pin alpine minor so Trivy/CI don't float on :latest CVE churn.
-FROM alpine:3.21 AS runtime
+FROM alpine:3.24 AS runtime
 
 RUN apk upgrade --no-cache \
     && apk --no-cache add ca-certificates tzdata
