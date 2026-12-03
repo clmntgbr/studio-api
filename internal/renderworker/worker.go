@@ -328,22 +328,30 @@ func runFFmpegConcat(
 			dur = 0.04
 		}
 		inI := inputIdx[i]
-		geom := videoGeometry(plan.Crop.Mode, plan.Output.Width, plan.Output.Height)
-		if cropDoc != nil && (mode == "face_track" || mode == "speaker_track") {
-			srcW, srcH, err := probeVideoSize(inputs[inI])
-			if err != nil {
-				return err
-			}
-			cmdPath, err := writeFaceTrackSendcmd(workDir, segOffset+i, cropDoc, seg.SrcStartMs, seg.SrcEndMs, srcW, srcH, plan.Output.Width, plan.Output.Height)
-			if err != nil {
-				return err
-			}
-			geom = faceTrackGeometry(cmdPath, plan.Output.Width, plan.Output.Height)
+		w, h := plan.Output.Width, plan.Output.Height
+		if w <= 0 || h <= 0 {
+			w, h = 1920, 1080
 		}
-		fmt.Fprintf(&filter,
-			"[%d:v]trim=start=%f:duration=%f,setpts=PTS-STARTPTS,%s[v%d];",
-			inI, start, dur, geom, i,
-		)
+		if mode == "fit_blur" {
+			filter.WriteString(fitBlurFilterSnippet(inI, i, w, h, start, dur))
+		} else {
+			geom := videoGeometry(plan.Crop.Mode, w, h)
+			if cropDoc != nil && (mode == "face_track" || mode == "speaker_track") {
+				srcW, srcH, err := probeVideoSize(inputs[inI])
+				if err != nil {
+					return err
+				}
+				cmdPath, err := writeFaceTrackSendcmd(workDir, segOffset+i, cropDoc, seg.SrcStartMs, seg.SrcEndMs, srcW, srcH, w, h)
+				if err != nil {
+					return err
+				}
+				geom = faceTrackGeometry(cmdPath, w, h)
+			}
+			fmt.Fprintf(&filter,
+				"[%d:v]trim=start=%f:duration=%f,setpts=PTS-STARTPTS,%s[v%d];",
+				inI, start, dur, geom, i,
+			)
+		}
 		fmt.Fprintf(&filter,
 			"[%d:a]atrim=start=%f:duration=%f,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=%f,afade=t=out:st=%f:d=%f[a%d];",
 			inI, start, dur, fadeSec, maxFloat(0, dur-fadeSec), fadeSec, i,
@@ -548,6 +556,7 @@ func escapeFilterPath(p string) string {
 
 // videoGeometry scales each segment to the output frame.
 // center/left/right fill+crop; none letterboxes with pad.
+// fit_blur is handled separately in the filter graph (split + blur + overlay).
 func videoGeometry(cropMode string, w, h int) string {
 	if w <= 0 || h <= 0 {
 		w, h = 1920, 1080
@@ -572,6 +581,25 @@ func videoGeometry(cropMode string, w, h int) string {
 			w, h, w, h,
 		)
 	}
+}
+
+// fitBlurFilterSnippet builds the video chain for one trimmed input labeled [vN].
+// Exported shape for tests: returns the filter body after trim/setpts would have run
+// when assembled by encodeSegmentBatch (includes trim for a standalone check).
+func fitBlurFilterSnippet(inputIndex, segIndex, w, h int, start, dur float64) string {
+	if w <= 0 || h <= 0 {
+		w, h = 1920, 1080
+	}
+	return fmt.Sprintf(
+		"[%d:v]trim=start=%f:duration=%f,setpts=PTS-STARTPTS,split[bg%d][fg%d];"+
+			"[bg%d]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,gblur=sigma=20:steps=2,setsar=1[bgb%d];"+
+			"[fg%d]scale=%d:%d:force_original_aspect_ratio=decrease,setsar=1[fgf%d];"+
+			"[bgb%d][fgf%d]overlay=(W-w)/2:(H-h)/2[v%d];",
+		inputIndex, start, dur, segIndex, segIndex,
+		segIndex, w, h, w, h, segIndex,
+		segIndex, w, h, segIndex,
+		segIndex, segIndex, segIndex,
+	)
 }
 
 func writeHeadlineFile(workDir string, plan renderplan.Plan) (string, error) {

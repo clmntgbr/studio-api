@@ -30,6 +30,7 @@ type UpdateConfigurationCommand struct {
 	MasterSplit          *string // "" | parts:N | durationMs:N
 	BurnSubtitles        *bool
 	RenderMaster         *bool
+	BlurFill             *bool
 	OutputPresetID       *uuid.UUID
 	ClearOutputPresetID  bool // explicit clear when client sends null preset
 	SubtitleStyleID      *uuid.UUID
@@ -65,6 +66,7 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 	outputTouch := cmd.MasterSplit != nil ||
 		cmd.BurnSubtitles != nil ||
 		cmd.RenderMaster != nil ||
+		cmd.BlurFill != nil ||
 		cmd.OutputPresetID != nil ||
 		cmd.ClearOutputPresetID ||
 		cmd.SubtitleStyleID != nil ||
@@ -146,6 +148,9 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 	}
 	if cmd.RenderMaster != nil {
 		cfg.RenderMaster = *cmd.RenderMaster
+	}
+	if cmd.BlurFill != nil {
+		cfg.BlurFill = *cmd.BlurFill
 	}
 	if cmd.ClearOutputPresetID {
 		cfg.OutputPresetID = nil

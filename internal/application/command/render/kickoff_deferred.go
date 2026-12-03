@@ -79,6 +79,12 @@ func (h *KickoffDeferredHandler) Handle(ctx context.Context, mediaID uuid.UUID) 
 			burnSubs = burnSubs || marker.BurnSubtitles
 			masterSplit = marker.MasterSplit
 		}
+		blurFill := false
+		if cfg, err := h.media.GetConfiguration(ctx, r.MediaFileID); err != nil {
+			return err
+		} else if cfg != nil {
+			blurFill = cfg.BlurFill
+		}
 		rawPlan, err := buildQueuedPlan(ctx, h.planDeps, queuedPlanRequest{
 			MediaID:         r.MediaFileID,
 			RenderID:        r.ID,
@@ -89,6 +95,7 @@ func (h *KickoffDeferredHandler) Handle(ctx context.Context, mediaID uuid.UUID) 
 			BurnSubtitles:   burnSubs,
 			ClipID:          r.ClipID,
 			MasterSplit:     masterSplit,
+			BlurFill:        blurFill,
 		})
 		if err != nil {
 			msg := err.Error()

@@ -369,6 +369,7 @@ type Configuration struct {
 	MasterSplit          string // "" | parts:N | durationMs:N — one value for master TikTok splits
 	BurnSubtitles        bool
 	RenderMaster         bool       // include full master when Render is clicked
+	BlurFill             bool       // landscape letterbox filled with blurred video
 	OutputPresetID       *uuid.UUID // last selected render format
 	SubtitleStyleID      *uuid.UUID // karaoke look for burn-in + Watch overlay
 	Settings             json.RawMessage
@@ -394,6 +395,7 @@ func DefaultConfiguration(clk port.Clock, mediaFileID uuid.UUID) *Configuration 
 		MasterSplit:          "",
 		BurnSubtitles:        false,
 		RenderMaster:         true,
+		BlurFill:             false,
 		OutputPresetID:       nil,
 		SubtitleStyleID:      nil,
 		Settings:             json.RawMessage(`{}`),

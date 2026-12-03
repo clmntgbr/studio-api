@@ -280,6 +280,7 @@ type updateConfigurationBody struct {
 	MasterSplit          *string  `json:"masterSplit" validate:"omitempty,max=64"`
 	BurnSubtitles        *bool    `json:"burnSubtitles"`
 	RenderMaster         *bool    `json:"renderMaster"`
+	BlurFill             *bool    `json:"blurFill"`
 	// Empty string clears the preset; non-empty must be a UUID (validated below).
 	OutputPresetID *string `json:"outputPresetId" validate:"omitempty"`
 	// Empty string clears; non-empty must be a UUID.
@@ -381,6 +382,7 @@ func (h *MediaHandler) UpdateConfiguration(c fiber.Ctx) error {
 		MasterSplit:          body.MasterSplit,
 		BurnSubtitles:        body.BurnSubtitles,
 		RenderMaster:         body.RenderMaster,
+		BlurFill:             body.BlurFill,
 		OutputPresetID:       presetID,
 		ClearOutputPresetID:  clearPreset,
 		SubtitleStyleID:      styleID,

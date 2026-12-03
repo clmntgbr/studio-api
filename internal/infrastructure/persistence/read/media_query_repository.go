@@ -198,6 +198,7 @@ func (r *mediaReadRepository) GetConfiguration(ctx context.Context, mediaFileID 
 		MasterSplit          string          `gorm:"column:master_split"`
 		BurnSubtitles        bool            `gorm:"column:burn_subtitles"`
 		RenderMaster         bool            `gorm:"column:render_master"`
+		BlurFill             bool            `gorm:"column:blur_fill"`
 		OutputPresetID       *uuid.UUID      `gorm:"column:output_preset_id"`
 		SubtitleStyleID      *uuid.UUID      `gorm:"column:subtitle_style_id"`
 		Settings             json.RawMessage `gorm:"column:settings"`
@@ -234,6 +235,7 @@ func (r *mediaReadRepository) GetConfiguration(ctx context.Context, mediaFileID 
 		MasterSplit:          row.MasterSplit,
 		BurnSubtitles:        row.BurnSubtitles,
 		RenderMaster:         row.RenderMaster,
+		BlurFill:             row.BlurFill,
 		OutputPresetID:       row.OutputPresetID,
 		SubtitleStyleID:      row.SubtitleStyleID,
 		Settings:             settings,

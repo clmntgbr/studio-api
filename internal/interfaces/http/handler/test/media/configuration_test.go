@@ -124,10 +124,12 @@ func TestMediaHandler_UpdateConfiguration_OutputPresetAndRenderPrefs(t *testing.
 	presetID := testutil.TestOverrideID.String()
 	burn := true
 	renderMaster := false
+	blurFill := true
 	req, _ := testutil.JSONRequest(http.MethodPatch, "/api/media/"+testutil.TestMediaID.String()+"/configuration", map[string]any{
 		"outputPresetId": presetID,
 		"burnSubtitles":  burn,
 		"renderMaster":   renderMaster,
+		"blurFill":       blurFill,
 		"masterSplit":    "parts:5",
 	})
 	resp, err := app.Test(req)
@@ -149,6 +151,9 @@ func TestMediaHandler_UpdateConfiguration_OutputPresetAndRenderPrefs(t *testing.
 	}
 	if updateCfg.cmd.RenderMaster == nil || *updateCfg.cmd.RenderMaster {
 		t.Fatalf("renderMaster=%v", updateCfg.cmd.RenderMaster)
+	}
+	if updateCfg.cmd.BlurFill == nil || !*updateCfg.cmd.BlurFill {
+		t.Fatalf("blurFill=%v", updateCfg.cmd.BlurFill)
 	}
 	if updateCfg.cmd.MasterSplit == nil || *updateCfg.cmd.MasterSplit != "parts:5" {
 		t.Fatalf("split=%v", updateCfg.cmd.MasterSplit)

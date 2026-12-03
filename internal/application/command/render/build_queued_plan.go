@@ -61,6 +61,7 @@ type queuedPlanRequest struct {
 	BurnSubtitles   bool
 	ClipID          *uuid.UUID
 	MasterSplit     string // parts:N | durationMs:N (master only)
+	BlurFill        bool   // landscape letterbox → fit_blur
 }
 
 func buildQueuedPlan(ctx context.Context, d queuedPlanDeps, req queuedPlanRequest) (json.RawMessage, error) {
@@ -163,12 +164,13 @@ func buildQueuedPlan(ctx context.Context, d queuedPlanDeps, req queuedPlanReques
 	}
 
 	outputKey := fmt.Sprintf("media/%s/renders/%s/out.mp4", req.MediaID.String(), req.RenderID.String())
+	cropMode := EffectiveCropMode(preset.CropMode, preset.Width, preset.Height, preset.AspectRatio, req.BlurFill)
 
 	plan := renderplan.Plan{
 		RenderID: req.RenderID.String(),
 		Kind:     string(req.Kind),
 		Segments: planSegs,
-		Crop:     renderplan.Crop{Mode: preset.CropMode, PathKey: cropPathKey},
+		Crop:     renderplan.Crop{Mode: cropMode, PathKey: cropPathKey},
 		Output: renderplan.Output{
 			Width:  preset.Width,
 			Height: preset.Height,

@@ -23,6 +23,15 @@ func TestVideoGeometry_NoneUsesPad(t *testing.T) {
 	}
 }
 
+func TestFitBlurFilterSnippet(t *testing.T) {
+	g := fitBlurFilterSnippet(0, 0, 1920, 1080, 1.0, 2.5)
+	for _, needle := range []string{"split[bg0][fg0]", "gblur=sigma=20", "overlay=(W-w)/2:(H-h)/2[v0]", "force_original_aspect_ratio=increase", "force_original_aspect_ratio=decrease"} {
+		if !strings.Contains(g, needle) {
+			t.Fatalf("missing %q in %s", needle, g)
+		}
+	}
+}
+
 func TestHeadlineDrawtext(t *testing.T) {
 	dir := t.TempDir()
 	fontPath := filepath.Join(dir, "DejaVuSans.ttf")

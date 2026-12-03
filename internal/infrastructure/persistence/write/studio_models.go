@@ -64,6 +64,7 @@ type MediaConfigurationModel struct {
 	MasterSplit          string       `gorm:"column:master_split"`
 	BurnSubtitles        bool         `gorm:"column:burn_subtitles"`
 	RenderMaster         bool         `gorm:"column:render_master"`
+	BlurFill             bool         `gorm:"column:blur_fill"`
 	OutputPresetID       *uuid.UUID   `gorm:"column:output_preset_id"`
 	SubtitleStyleID      *uuid.UUID   `gorm:"column:subtitle_style_id"`
 	Settings             dbtype.JSONB `gorm:"column:settings"`

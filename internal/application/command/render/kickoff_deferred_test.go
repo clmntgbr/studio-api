@@ -109,7 +109,7 @@ func (f *fakeMediaKickoff) SaveConfiguration(context.Context, *domainmedia.Confi
 	panic("unused")
 }
 func (f *fakeMediaKickoff) GetConfiguration(context.Context, uuid.UUID) (*domainmedia.Configuration, error) {
-	panic("unused")
+	return nil, nil
 }
 func (f *fakeMediaKickoff) UpdateConfiguration(context.Context, *domainmedia.Configuration) error {
 	panic("unused")

@@ -159,17 +159,20 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 
 	burnSubs := cmd.BurnSubtitles || cmd.SubtitleStyleID != nil
 	masterSplit := ""
-	if kind == domainrender.KindMaster {
-		if cfg, err := h.media.GetConfiguration(ctx, cmd.MediaID); err != nil {
-			return nil, err
-		} else if cfg != nil {
+	blurFill := false
+	if cfg, err := h.media.GetConfiguration(ctx, cmd.MediaID); err != nil {
+		return nil, err
+	} else if cfg != nil {
+		blurFill = cfg.BlurFill
+		if kind == domainrender.KindMaster {
 			masterSplit = strings.TrimSpace(cfg.MasterSplit)
 			if _, err := mastersplit.Parse(masterSplit); err != nil {
 				return nil, err
 			}
 		}
 	}
-	fp := renderplan.Fingerprint(t.ID, preset.ID, cmd.SubtitleStyleID, cmd.ClipID, string(kind), preset.CropMode, burnSubs, masterSplit)
+	cropMode := EffectiveCropMode(preset.CropMode, preset.Width, preset.Height, preset.AspectRatio, blurFill)
+	fp := renderplan.Fingerprint(t.ID, preset.ID, cmd.SubtitleStyleID, cmd.ClipID, string(kind), cropMode, burnSubs, masterSplit)
 	if existing, err := h.renders.FindByFingerprint(ctx, cmd.MediaID, fp); err != nil {
 		return nil, err
 	} else if existing != nil {
@@ -314,6 +317,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 		BurnSubtitles:   burnSubs,
 		ClipID:          cmd.ClipID,
 		MasterSplit:     masterSplit,
+		BlurFill:        blurFill,
 	})
 	if err != nil {
 		return nil, err
