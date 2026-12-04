@@ -189,6 +189,7 @@ type MediaConfigurationResponse struct {
 	PaddingBeforeMs      int       `json:"paddingBeforeMs"`
 	PaddingAfterMs       int       `json:"paddingAfterMs"`
 	SpeechMinDurationMs  int       `json:"speechMinDurationMs"`
+	CutContextMs         int       `json:"cutContextMs"`
 	FillersEnabled       bool      `json:"fillersEnabled"`
 	RepetitionsEnabled   bool      `json:"repetitionsEnabled"`
 	FalseStartsEnabled   bool      `json:"falseStartsEnabled"`
@@ -225,6 +226,7 @@ func NewMediaConfigurationResponse(cfg *domainmedia.Configuration) MediaConfigur
 		PaddingBeforeMs:      cfg.PaddingBeforeMs,
 		PaddingAfterMs:       cfg.PaddingAfterMs,
 		SpeechMinDurationMs:  cfg.SpeechMinDurationMs,
+		CutContextMs:         cfg.CutContextMs,
 		FillersEnabled:       cfg.FillersEnabled,
 		RepetitionsEnabled:   cfg.RepetitionsEnabled,
 		FalseStartsEnabled:   cfg.FalseStartsEnabled,

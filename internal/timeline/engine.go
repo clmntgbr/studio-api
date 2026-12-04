@@ -58,8 +58,10 @@ type Config struct {
 	PaddingBeforeMs      int
 	PaddingAfterMs       int
 	SpeechMinDurationMs  int
-	SponsorsAction       Action
-	AdsAction            Action
+	// CutContextMs pulls the next keep start earlier after a cut (lead-in context). 0 = off.
+	CutContextMs    int
+	SponsorsAction  Action
+	AdsAction       Action
 }
 
 type Input struct {
@@ -161,6 +163,7 @@ func Build(in Input) Output {
 
 	keeps := complement(in.DurationMs, remove)
 	keeps = dropMicroAndMerge(keeps, cfg.SpeechMinDurationMs)
+	keeps = applyCutContext(keeps, cfg.CutContextMs)
 
 	segments := make([]Segment, 0, len(keeps))
 	var outCursor int64
@@ -396,6 +399,36 @@ func dropMicroAndMerge(keeps []interval, speechMinMs int) []interval {
 	return out
 }
 
+// applyCutContext starts each keep after a cut up to contextMs earlier (into the gap)
+// so the resume has lead-in from just before the next speech. Abutting keeps merge.
+func applyCutContext(keeps []interval, contextMs int) []interval {
+	if contextMs <= 0 || len(keeps) < 2 {
+		return keeps
+	}
+	ctx := int64(contextMs)
+	out := []interval{keeps[0]}
+	for i := 1; i < len(keeps); i++ {
+		cur := keeps[i]
+		lookback := cur.start - ctx
+		prev := &out[len(out)-1]
+		if lookback < prev.end {
+			lookback = prev.end
+		}
+		if lookback < 0 {
+			lookback = 0
+		}
+		cur.start = lookback
+		if cur.start <= prev.end {
+			if cur.end > prev.end {
+				prev.end = cur.end
+			}
+			continue
+		}
+		out = append(out, cur)
+	}
+	return out
+}
+
 func findRemoveReason(remove []interval, from, to int64) CutReason {
 	for _, r := range remove {
 		if overlapMs(from, to, r.start, r.end) > 0 {
@@ -417,7 +450,7 @@ func cutReasonFor(kind DetectionKind) CutReason {
 func fingerprint(in Input, decisions []Decision, segments []Segment) string {
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "media=%s|dur=%d|", in.MediaID, in.DurationMs)
-	_, _ = fmt.Fprintf(h, "cfg=%v|%d|%d|%d|%d|", in.Config.SilenceEnabled, in.Config.SilenceMinDurationMs, in.Config.PaddingBeforeMs, in.Config.PaddingAfterMs, in.Config.SpeechMinDurationMs)
+	_, _ = fmt.Fprintf(h, "cfg=%v|%d|%d|%d|%d|%d|", in.Config.SilenceEnabled, in.Config.SilenceMinDurationMs, in.Config.PaddingBeforeMs, in.Config.PaddingAfterMs, in.Config.SpeechMinDurationMs, in.Config.CutContextMs)
 	dets := append([]Detection(nil), in.Detections...)
 	sort.Slice(dets, func(i, j int) bool { return dets[i].ID.String() < dets[j].ID.String() })
 	for _, d := range dets {

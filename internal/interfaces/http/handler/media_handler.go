@@ -274,6 +274,7 @@ type updateConfigurationBody struct {
 	PaddingBeforeMs      *int     `json:"paddingBeforeMs" validate:"omitempty,min=0"`
 	PaddingAfterMs       *int     `json:"paddingAfterMs" validate:"omitempty,min=0"`
 	SpeechMinDurationMs  *int     `json:"speechMinDurationMs" validate:"omitempty,min=0"`
+	CutContextMs         *int     `json:"cutContextMs" validate:"omitempty,min=0,max=30000"`
 	FillersEnabled       *bool    `json:"fillersEnabled"`
 	RepetitionsEnabled   *bool    `json:"repetitionsEnabled"`
 	FalseStartsEnabled   *bool    `json:"falseStartsEnabled"`
@@ -376,6 +377,7 @@ func (h *MediaHandler) UpdateConfiguration(c fiber.Ctx) error {
 		PaddingBeforeMs:      body.PaddingBeforeMs,
 		PaddingAfterMs:       body.PaddingAfterMs,
 		SpeechMinDurationMs:  body.SpeechMinDurationMs,
+		CutContextMs:         body.CutContextMs,
 		FillersEnabled:       body.FillersEnabled,
 		RepetitionsEnabled:   body.RepetitionsEnabled,
 		FalseStartsEnabled:   body.FalseStartsEnabled,
@@ -395,7 +397,7 @@ func (h *MediaHandler) UpdateConfiguration(c fiber.Ctx) error {
 		if strings.Contains(err.Error(), "media is not ready") || strings.Contains(err.Error(), "media is not editable") {
 			return c.Status(fiber.StatusConflict).JSON(fiber.Map{"message": err.Error()})
 		}
-		if strings.Contains(err.Error(), "must be") || strings.Contains(err.Error(), "masterSplit") {
+		if strings.Contains(err.Error(), "must be") || strings.Contains(err.Error(), "masterSplit") || strings.Contains(err.Error(), "cutContextMs") {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": err.Error()})
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to update configuration"})

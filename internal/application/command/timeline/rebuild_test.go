@@ -160,6 +160,7 @@ func expectedFingerprint(mediaID uuid.UUID, dets []domaindetection.Detection) st
 			PaddingBeforeMs:      cfg.PaddingBeforeMs,
 			PaddingAfterMs:       cfg.PaddingAfterMs,
 			SpeechMinDurationMs:  cfg.SpeechMinDurationMs,
+			CutContextMs:         cfg.CutContextMs,
 			SponsorsAction:       eng.ActionRemove,
 			AdsAction:            eng.ActionRemove,
 		},

@@ -360,6 +360,7 @@ type Configuration struct {
 	PaddingBeforeMs      int
 	PaddingAfterMs       int
 	SpeechMinDurationMs  int
+	CutContextMs         int // after a cut, next keep starts this many ms earlier (0 = off)
 	FillersEnabled       bool
 	RepetitionsEnabled   bool
 	FalseStartsEnabled   bool
@@ -386,6 +387,7 @@ func DefaultConfiguration(clk port.Clock, mediaFileID uuid.UUID) *Configuration 
 		PaddingBeforeMs:      120,
 		PaddingAfterMs:       200,
 		SpeechMinDurationMs:  800,
+		CutContextMs:         5000,
 		FillersEnabled:       false,
 		RepetitionsEnabled:   false,
 		FalseStartsEnabled:   false,

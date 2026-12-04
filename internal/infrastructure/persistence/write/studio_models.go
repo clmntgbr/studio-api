@@ -55,6 +55,7 @@ type MediaConfigurationModel struct {
 	PaddingBeforeMs      int          `gorm:"column:padding_before_ms"`
 	PaddingAfterMs       int          `gorm:"column:padding_after_ms"`
 	SpeechMinDurationMs  int          `gorm:"column:speech_min_duration_ms"`
+	CutContextMs         int          `gorm:"column:cut_context_ms"`
 	FillersEnabled       bool         `gorm:"column:fillers_enabled"`
 	RepetitionsEnabled   bool         `gorm:"column:repetitions_enabled"`
 	FalseStartsEnabled   bool         `gorm:"column:false_starts_enabled"`

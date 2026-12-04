@@ -21,6 +21,7 @@ func TestBuild_SilencePaddingAndKeep(t *testing.T) {
 			PaddingBeforeMs:      100,
 			PaddingAfterMs:       200,
 			SpeechMinDurationMs:  100,
+			CutContextMs:         0,
 		},
 	})
 	if len(out.Decisions) != 1 || out.Decisions[0].Action != ActionRemove {
@@ -41,6 +42,32 @@ func TestBuild_SilencePaddingAndKeep(t *testing.T) {
 	}
 	if out.Fingerprint == "" {
 		t.Fatal("empty fingerprint")
+	}
+}
+
+func TestBuild_CutContextPullsNextStartEarlier(t *testing.T) {
+	mediaID := uuid.New()
+	out := Build(Input{
+		MediaID:    mediaID,
+		DurationMs: 20_000,
+		Detections: []Detection{{
+			ID: uuid.New(), Kind: KindSilence, SourceStartMs: 5000, SourceEndMs: 12_000,
+		}},
+		Config: Config{
+			SilenceEnabled:       true,
+			SilenceMinDurationMs: 500,
+			PaddingBeforeMs:      0,
+			PaddingAfterMs:       0,
+			SpeechMinDurationMs:  100,
+			CutContextMs:         2000,
+		},
+	})
+	// remove 5000..12000 → keeps 0..5000 and 12000..20000; context pulls seg1 to 10000
+	if len(out.Segments) != 2 {
+		t.Fatalf("segments=%d %#v", len(out.Segments), out.Segments)
+	}
+	if out.Segments[1].SourceStartMs != 10_000 || out.Segments[1].SourceEndMs != 20_000 {
+		t.Fatalf("seg1=%+v", out.Segments[1])
 	}
 }
 

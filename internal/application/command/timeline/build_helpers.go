@@ -45,6 +45,7 @@ func buildForMedia(
 			PaddingBeforeMs:      cfg.PaddingBeforeMs,
 			PaddingAfterMs:       cfg.PaddingAfterMs,
 			SpeechMinDurationMs:  cfg.SpeechMinDurationMs,
+			CutContextMs:         cfg.CutContextMs,
 			SponsorsAction:       eng.ActionRemove,
 			AdsAction:            eng.ActionRemove,
 		},

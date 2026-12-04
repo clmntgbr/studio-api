@@ -24,6 +24,7 @@ type UpdateConfigurationCommand struct {
 	PaddingBeforeMs      *int
 	PaddingAfterMs       *int
 	SpeechMinDurationMs  *int
+	CutContextMs         *int
 	FillersEnabled       *bool
 	RepetitionsEnabled   *bool
 	FalseStartsEnabled   *bool
@@ -60,6 +61,7 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 		cmd.PaddingBeforeMs != nil ||
 		cmd.PaddingAfterMs != nil ||
 		cmd.SpeechMinDurationMs != nil ||
+		cmd.CutContextMs != nil ||
 		cmd.FillersEnabled != nil ||
 		cmd.RepetitionsEnabled != nil ||
 		cmd.FalseStartsEnabled != nil
@@ -122,6 +124,12 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 	}
 	if cmd.SpeechMinDurationMs != nil {
 		cfg.SpeechMinDurationMs = *cmd.SpeechMinDurationMs
+	}
+	if cmd.CutContextMs != nil {
+		if *cmd.CutContextMs < 0 {
+			return nil, errors.New("cutContextMs must be >= 0")
+		}
+		cfg.CutContextMs = *cmd.CutContextMs
 	}
 	if cmd.FillersEnabled != nil {
 		cfg.FillersEnabled = *cmd.FillersEnabled
