@@ -25,8 +25,15 @@ func (f *fakeMediaWrite) Update(context.Context, *domainmedia.MediaFile) error {
 func (f *fakeMediaWrite) UpdateFromStatuses(context.Context, *domainmedia.MediaFile, []domainmedia.Status) (bool, error) {
 	panic("unused")
 }
-func (f *fakeMediaWrite) GetByIDForOwner(_ context.Context, id, _ uuid.UUID) (*domainmedia.MediaFile, error) {
-	return f.GetByID(context.Background(), id)
+func (f *fakeMediaWrite) GetByIDForOwner(_ context.Context, id, ownerUserID uuid.UUID) (*domainmedia.MediaFile, error) {
+	m, err := f.GetByID(context.Background(), id)
+	if err != nil || m == nil {
+		return m, err
+	}
+	if m.OwnerUserID != uuid.Nil && m.OwnerUserID != ownerUserID {
+		return nil, nil
+	}
+	return m, nil
 }
 func (f *fakeMediaWrite) GetByIDForUpdate(_ context.Context, id uuid.UUID) (*domainmedia.MediaFile, error) {
 	return f.GetByID(context.Background(), id)
@@ -136,8 +143,9 @@ func (f *fakeTimelineRead) ListDecisions(context.Context, uuid.UUID) ([]domainti
 func testMedia(projectID, mediaID uuid.UUID) *domainmedia.MediaFile {
 	dur := int64(10_000)
 	return &domainmedia.MediaFile{
-		ID:         mediaID,
-		DurationMs: &dur,
+		ID:          mediaID,
+		OwnerUserID: uuid.New(),
+		DurationMs:  &dur,
 	}
 }
 
@@ -167,7 +175,43 @@ func expectedFingerprint(mediaID uuid.UUID, dets []domaindetection.Detection) st
 func TestRebuildHandler_Handle(t *testing.T) {
 	projectID := uuid.New()
 	mediaID := uuid.New()
-	cmd := RebuildCommand{MediaID: mediaID}
+	cmd := RebuildCommand{MediaID: mediaID} // worker path: OwnerUserID = uuid.Nil
+
+	t.Run("worker path OwnerUserID nil loads via GetByID", func(t *testing.T) {
+		file := testMedia(projectID, mediaID)
+		tw := &fakeTimelineWrite{}
+		h := NewRebuildHandler(
+			&fakeMediaWrite{file: file},
+			&fakeDetectionRead{},
+			tw,
+			&fakeTimelineRead{},
+			appclock.RealClock{},
+		)
+		if _, _, err := h.Handle(context.Background(), RebuildCommand{MediaID: mediaID}); err != nil {
+			t.Fatalf("worker rebuild: %v", err)
+		}
+		if tw.saveCalls != 1 {
+			t.Fatalf("save=%d", tw.saveCalls)
+		}
+	})
+
+	t.Run("wrong OwnerUserID is not found", func(t *testing.T) {
+		file := testMedia(projectID, mediaID)
+		h := NewRebuildHandler(
+			&fakeMediaWrite{file: file},
+			&fakeDetectionRead{},
+			&fakeTimelineWrite{},
+			&fakeTimelineRead{},
+			appclock.RealClock{},
+		)
+		_, _, err := h.Handle(context.Background(), RebuildCommand{
+			MediaID:     mediaID,
+			OwnerUserID: uuid.New(),
+		})
+		if err != domainmedia.ErrNotFound {
+			t.Fatalf("err=%v", err)
+		}
+	})
 
 	t.Run("first rebuild nil head saves version 1", func(t *testing.T) {
 		tw := &fakeTimelineWrite{}

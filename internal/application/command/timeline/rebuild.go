@@ -37,7 +37,8 @@ func NewRebuildHandler(
 }
 
 func (h *RebuildHandler) Handle(ctx context.Context, cmd RebuildCommand) (*domaintimeline.Timeline, eng.Output, error) {
-	m, err := mediacmd.RequireOwned(ctx, h.media, cmd.MediaID, cmd.OwnerUserID)
+	// Worker detections.updated passes OwnerUserID=uuid.Nil — use GetByID, not RequireOwned.
+	m, err := mediacmd.LoadMedia(ctx, h.media, cmd.MediaID, cmd.OwnerUserID)
 	if err != nil {
 		return nil, eng.Output{}, err
 	}

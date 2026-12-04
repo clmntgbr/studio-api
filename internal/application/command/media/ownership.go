@@ -19,3 +19,19 @@ func RequireOwned(ctx context.Context, repo domainmedia.WriteRepository, mediaID
 	}
 	return m, nil
 }
+
+// LoadMedia loads by id when ownerUserID is uuid.Nil (worker / event path),
+// otherwise RequireOwned for HTTP user-facing commands.
+func LoadMedia(ctx context.Context, repo domainmedia.WriteRepository, mediaID, ownerUserID uuid.UUID) (*domainmedia.MediaFile, error) {
+	if ownerUserID == uuid.Nil {
+		m, err := repo.GetByID(ctx, mediaID)
+		if err != nil {
+			return nil, err
+		}
+		if m == nil {
+			return nil, domainmedia.ErrNotFound
+		}
+		return m, nil
+	}
+	return RequireOwned(ctx, repo, mediaID, ownerUserID)
+}
