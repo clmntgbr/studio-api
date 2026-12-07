@@ -2,6 +2,7 @@ package media
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	domainmedia "go-api/internal/domain/media"
@@ -84,7 +85,7 @@ func TestLoadMedia_UserPathRequiresOwner(t *testing.T) {
 	id := uuid.New()
 	repo := &ownershipMediaRepo{file: &domainmedia.MediaFile{ID: id, OwnerUserID: owner}}
 	_, err := LoadMedia(context.Background(), repo, id, uuid.New())
-	if err != domainmedia.ErrNotFound {
+	if !errors.Is(err, domainmedia.ErrNotFound) {
 		t.Fatalf("err=%v", err)
 	}
 	m, err := LoadMedia(context.Background(), repo, id, owner)

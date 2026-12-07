@@ -7,7 +7,6 @@ import (
 
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
-	"go-api/internal/pipeline"
 
 	"github.com/google/uuid"
 )
@@ -17,29 +16,33 @@ type FromURLCommand struct {
 	URL         string
 }
 
+// ErrInvalidURL is returned when the URL is empty, malformed or points to a blocked host.
+var ErrInvalidURL = errors.New("invalid url")
+
 type FromURLHandler struct {
-	media  domainmedia.WriteRepository
-	outbox port.OutboxRepository
-	jobs   port.JobPublisher
-	clock  port.Clock
+	media     domainmedia.WriteRepository
+	outbox    port.OutboxRepository
+	jobs      port.JobPublisher
+	validator port.URLValidator
+	clock     port.Clock
 }
 
 func NewFromURLHandler(
 	media domainmedia.WriteRepository,
 	outbox port.OutboxRepository,
 	jobs port.JobPublisher,
+	validator port.URLValidator,
 	clock port.Clock,
 ) *FromURLHandler {
-	return &FromURLHandler{media: media, outbox: outbox, jobs: jobs, clock: clock}
+	return &FromURLHandler{media: media, outbox: outbox, jobs: jobs, validator: validator, clock: clock}
 }
 
 func (h *FromURLHandler) Handle(ctx context.Context, cmd FromURLCommand) (*domainmedia.MediaFile, error) {
 	if cmd.URL == "" {
-		return nil, errors.New("url is required")
+		return nil, fmt.Errorf("%w: url is required", ErrInvalidURL)
 	}
-	if err := pipeline.ValidatePublicHTTPURL(cmd.URL); err != nil {
-		ce := pipeline.Classify(err)
-		return nil, fmt.Errorf("invalid url: %s", ce.Message)
+	if err := h.validator.Validate(ctx, cmd.URL); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidURL, err)
 	}
 
 	m := domainmedia.NewFromURL(h.clock, cmd.OwnerUserID, cmd.URL, 0)

@@ -1,4 +1,4 @@
-package transcript
+package srt
 
 import (
 	"strings"

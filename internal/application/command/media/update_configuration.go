@@ -8,7 +8,7 @@ import (
 
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
-	"go-api/internal/mastersplit"
+	"go-api/internal/domain/render/mastersplit"
 
 	"github.com/google/uuid"
 )

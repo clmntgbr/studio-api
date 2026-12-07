@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	domaintranscript "go-api/internal/domain/transcript"
-	srtexport "go-api/internal/transcript"
+	srtexport "go-api/internal/domain/transcript/srt"
 
 	"github.com/google/uuid"
 )

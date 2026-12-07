@@ -91,7 +91,7 @@ coverage-html: coverage
 	$(COMPOSE_DEV) exec api go tool cover -html=coverage.out -o coverage.html
 
 unit-tests:
-	$(COMPOSE_DEV) exec api go test ./internal/domain/... ./internal/application/... ./internal/infrastructure/... ./internal/pipeline/... ./internal/studio/... ./internal/fetch/... ./internal/media/... ./cmd/... -race -count=1
+	$(COMPOSE_DEV) exec api go test ./internal/domain/... ./internal/application/... ./internal/infrastructure/... ./internal/pipeline/... ./internal/studio/... ./internal/worker/... ./internal/fetch/... ./internal/media/... ./internal/silence/... ./internal/transcribe/... ./internal/textdetect/... ./internal/llm/... ./internal/renderworker/... ./cmd/... -race -count=1
 
 # ============================================
 # CLI Commands (via Docker)

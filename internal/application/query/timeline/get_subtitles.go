@@ -8,9 +8,9 @@ import (
 	domainmedia "go-api/internal/domain/media"
 	domainstyle "go-api/internal/domain/subtitlestyle"
 	domaintimeline "go-api/internal/domain/timeline"
+	eng "go-api/internal/domain/timeline/engine"
+	"go-api/internal/domain/timeline/subtitles"
 	domaintranscript "go-api/internal/domain/transcript"
-	"go-api/internal/subtitles"
-	eng "go-api/internal/timeline"
 
 	"github.com/google/uuid"
 )

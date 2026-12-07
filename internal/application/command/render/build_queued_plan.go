@@ -13,9 +13,9 @@ import (
 	domainpreset "go-api/internal/domain/outputpreset"
 	"go-api/internal/domain/port"
 	domainrender "go-api/internal/domain/render"
+	"go-api/internal/domain/render/renderplan"
 	domaintimeline "go-api/internal/domain/timeline"
-	"go-api/internal/renderplan"
-	eng "go-api/internal/timeline"
+	eng "go-api/internal/domain/timeline/engine"
 
 	"github.com/google/uuid"
 )

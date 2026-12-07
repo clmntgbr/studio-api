@@ -8,7 +8,7 @@ import (
 	mediacmd "go-api/internal/application/command/media"
 	domainmedia "go-api/internal/domain/media"
 	domaintimeline "go-api/internal/domain/timeline"
-	"go-api/internal/export"
+	"go-api/internal/domain/timeline/export"
 
 	"github.com/google/uuid"
 )

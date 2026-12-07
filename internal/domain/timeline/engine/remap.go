@@ -1,4 +1,4 @@
-package timeline
+package engine
 
 // SourceToOutput maps a source-time position onto output time using KEEP segments.
 // ok is false when sourceMs falls inside a removed range (or outside the media).

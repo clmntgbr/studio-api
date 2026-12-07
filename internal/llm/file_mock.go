@@ -7,7 +7,7 @@ import (
 	"os"
 	"sync"
 
-	"go-api/internal/mocks/external"
+	"go-api/internal/fixtures/external"
 )
 
 // FileMockAnalyzer returns the recorded llm.json under MOCK_EXTERNAL_DIR.

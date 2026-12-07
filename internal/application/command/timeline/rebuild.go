@@ -8,7 +8,7 @@ import (
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 	domaintimeline "go-api/internal/domain/timeline"
-	eng "go-api/internal/timeline"
+	eng "go-api/internal/domain/timeline/engine"
 
 	"github.com/google/uuid"
 )

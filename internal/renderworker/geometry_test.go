@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"go-api/internal/renderplan"
+	"go-api/internal/domain/render/renderplan"
 )
 
 func TestVideoGeometry_CenterUsesCrop(t *testing.T) {

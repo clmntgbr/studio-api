@@ -9,7 +9,6 @@ import (
 	domaindetection "go-api/internal/domain/detection"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
-	"go-api/internal/pipeline"
 
 	"github.com/google/uuid"
 )
@@ -20,7 +19,7 @@ type ApplySilenceResultCommand struct {
 	DetectionsKey         string
 	NoiseFloorDb          float64
 	CalculatedThresholdDb float64
-	Intervals             []pipeline.SilenceInterval
+	Intervals             []domainmedia.SilenceInterval
 }
 
 type ApplySilenceResultHandler struct {

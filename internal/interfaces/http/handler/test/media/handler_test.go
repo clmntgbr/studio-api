@@ -2,6 +2,7 @@ package mediatest
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -58,7 +59,8 @@ func TestMediaHandler_InitiateUpload_Unauthorized(t *testing.T) {
 }
 
 func TestMediaHandler_FromURL_InvalidURL_Blocked(t *testing.T) {
-	h := newHandler(nil, nil, nil, nil, nil, nil, nil)
+	fromURL := &mockFromURL{err: fmt.Errorf("%w: url host resolves to a blocked address", cmdmedia.ErrInvalidURL)}
+	h := newHandler(nil, nil, nil, fromURL, nil, nil, nil)
 	app := mount(h, true)
 	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/from-url", map[string]any{
 		"url": "http://127.0.0.1/secret",

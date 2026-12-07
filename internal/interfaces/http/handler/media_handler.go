@@ -12,7 +12,6 @@ import (
 	"go-api/internal/interfaces/http/httperr"
 	"go-api/internal/interfaces/http/presenter"
 	"go-api/internal/interfaces/http/validation"
-	"go-api/internal/pipeline"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
@@ -181,14 +180,14 @@ func (h *MediaHandler) FromURL(c fiber.Ctx) error {
 	if err := validation.BindBody(c, &body); err != nil {
 		return err
 	}
-	if err := pipeline.ValidatePublicHTTPURL(body.URL); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid or blocked url"})
-	}
 	m, err := h.fromURLHandler.Handle(c.Context(), cmdmedia.FromURLCommand{
 		OwnerUserID: user.ID,
 		URL:         body.URL,
 	})
 	if err != nil {
+		if errors.Is(err, cmdmedia.ErrInvalidURL) {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid or blocked url"})
+		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to create media from url"})
 	}
 	return c.Status(fiber.StatusCreated).JSON(presenter.NewMediaResponseFromEntity(m))
@@ -219,6 +218,9 @@ func (h *MediaHandler) List(c fiber.Ctx) error {
 		Query:       listQuery,
 	})
 	if err != nil {
+		if errors.Is(err, paginate.ErrInvalidSort) {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid sortBy"})
+		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"message": "Failed to list media"})
 	}
 	return c.Status(fiber.StatusOK).JSON(paginate.NewPaginateResponse(

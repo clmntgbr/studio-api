@@ -8,7 +8,7 @@ import (
 
 	domainclip "go-api/internal/domain/clip"
 	domainllm "go-api/internal/domain/llmartifact"
-	"go-api/internal/export"
+	"go-api/internal/domain/timeline/export"
 )
 
 type ClipResponse struct {

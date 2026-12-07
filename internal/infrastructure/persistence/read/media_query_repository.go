@@ -13,6 +13,24 @@ import (
 	"gorm.io/gorm"
 )
 
+// mediaSortColumns lists the accepted sortBy values for media listings.
+// snake_case keys are kept because the API accepted raw column names before.
+var mediaSortColumns = map[string]string{
+	"createdAt":         "created_at",
+	"created_at":        "created_at",
+	"updatedAt":         "updated_at",
+	"updated_at":        "updated_at",
+	"title":             "title",
+	"originalFilename":  "original_filename",
+	"original_filename": "original_filename",
+	"position":          "position",
+	"status":            "status",
+	"durationMs":        "duration_ms",
+	"duration_ms":       "duration_ms",
+	"sizeBytes":         "size_bytes",
+	"size_bytes":        "size_bytes",
+}
+
 type mediaReadRepository struct {
 	db *gorm.DB
 }
@@ -158,12 +176,10 @@ func (r *mediaReadRepository) ListStepRuns(ctx context.Context, mediaFileID uuid
 func (r *mediaReadRepository) ListAll(ctx context.Context, ownerUserID uuid.UUID, query paginate.PaginateQuery) ([]domainmedia.FileView, int64, error) {
 	db := r.db.WithContext(ctx).Table("media_file").Where("owner_user_id = ?", ownerUserID)
 	if query.Search != "" {
-		db = db.Where("(title ILIKE ? OR original_filename ILIKE ?)", "%"+query.Search+"%", "%"+query.Search+"%")
+		pattern := containsPattern(query.Search)
+		db = db.Where(`(title ILIKE ? ESCAPE '\' OR original_filename ILIKE ? ESCAPE '\')`, pattern, pattern)
 	}
-	if query.SortBy == "" {
-		query.SortBy = "created_at"
-	}
-	scoped, total, err := Paginate(db, query)
+	scoped, total, err := Paginate(db, query, mediaSortColumns, "created_at")
 	if err != nil {
 		return nil, 0, err
 	}

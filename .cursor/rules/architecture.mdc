@@ -20,6 +20,7 @@ cmd/*/di → interfaces/http → application/{command,query,event,registry} → 
 - **domain** never imports `infrastructure`, `interfaces`, `application`, or `cmd`
 - **application** depends only on `domain` (and small shared app helpers like `application/messaging` or `application/realtime`) — never concrete adapters
 - Wire concrete implementations only in `cmd/*/di`
+- Logic that does I/O (exec, network, DNS) never lives in a package imported by `application`: put it behind a `domain/port` interface. Pure logic that `application` needs goes under `domain/`.
 - HTTP handlers call Command/Query handlers directly — no generic `CommandBus` by default
 
 ### Provider-specific code at the HTTP boundary
@@ -34,9 +35,12 @@ cmd/*/di → interfaces/http → application/{command,query,event,registry} → 
 ```
 internal/
   domain/<aggregate>/     entity.go, events.go, repository.go (Write/Read interfaces)
+  domain/<aggregate>/<x>/ pure business logic of that aggregate, no I/O
+                          (e.g. timeline/engine, timeline/export, timeline/subtitles,
+                          render/renderplan, render/mastersplit, transcript/srt)
   domain/event/           DomainEvent interface
   domain/paginate/        PaginateQuery / PaginateResponse
-  domain/port/            Outbox, messaging, dedup, realtime, external ports
+  domain/port/            Outbox, messaging, dedup, realtime, URL validation, external ports
   application/command/    sync write use-cases
   application/query/      read models / views
   application/event/      async handlers (+ dedup wrappers, realtime publish)
@@ -45,6 +49,7 @@ internal/
   infrastructure/
     persistence/write|read|outbox|processed
     messaging/rabbitmq/   publisher, consumer, topology (retry/DLQ)
+    netguard/             SSRF URL validation (implements port.URLValidator)
     config|<vendor adapters>/...
   interfaces/http/
     handler/              HTTP handlers + *_ports.go (test seams)
@@ -53,6 +58,12 @@ internal/
     dto/                  request/response DTOs
     presenter/            API response shapes
     validation/           struct tags + Fiber error handler
+  studio/envelope|topology|joberr/  job protocol shared by the API side and the workers
+  worker/runner/          shared bootstrap of the pipeline workers (AMQP, dispatch, result/progress)
+  <job>/                  one package per pipeline worker binary (fetch, media, silence, ...):
+                          payload parsing + job logic only; wiring goes through worker/runner
+  pipeline/               ffmpeg / ffprobe / yt-dlp exec, used by the workers only
+  fixtures/external/      recorded provider payloads replayed by workers in mock mode
 cmd/
   api/                    HTTP server
   worker/                 outbox relay + main RabbitMQ consumer

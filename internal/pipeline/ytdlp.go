@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"go-api/internal/infrastructure/netguard"
 )
 
 type YTDLPConfig struct {
@@ -36,7 +38,7 @@ func (c YTDLPConfig) bin() string {
 
 // DownloadURL downloads a public URL into workDir and returns local path + origin metadata.
 func DownloadURL(ctx context.Context, cfg YTDLPConfig, rawURL, workDir string) (string, *Origin, error) {
-	if err := ValidatePublicHTTPURL(rawURL); err != nil {
+	if err := netguard.ValidatePublicHTTPURL(rawURL); err != nil {
 		return "", nil, err
 	}
 

@@ -1,3 +1,6 @@
+// Package external resolves the recorded payloads of paid external providers
+// (AssemblyAI, LLM) that the workers replay when their provider is "mock".
+// The files live under testdata/mocks/external (MOCK_EXTERNAL_DIR overrides it).
 package external
 
 import (

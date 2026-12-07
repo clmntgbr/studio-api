@@ -4,10 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +14,7 @@ import (
 	"go-api/internal/pipeline"
 	"go-api/internal/studio/envelope"
 	"go-api/internal/studio/topology"
+	"go-api/internal/worker/runner"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 )
@@ -47,19 +46,19 @@ type proxyPayload struct {
 func LoadConfigFromEnv() (Config, error) {
 	cfg := Config{
 		RabbitURL:   os.Getenv("RABBITMQ_URL"),
-		MediaBucket: envOr("S3_BUCKET_MEDIA", "media"),
-		WorkDir:     envOr("WORK_DIR", "/tmp/work"),
+		MediaBucket: runner.EnvOr("S3_BUCKET_MEDIA", "media"),
+		WorkDir:     runner.EnvOr("WORK_DIR", "/tmp/work"),
 		S3: s3store.Config{
 			Endpoint:  os.Getenv("S3_ENDPOINT"),
-			Region:    envOr("S3_REGION", "us-east-1"),
+			Region:    runner.EnvOr("S3_REGION", "us-east-1"),
 			AccessKey: os.Getenv("S3_ACCESS_KEY"),
 			SecretKey: os.Getenv("S3_SECRET_KEY"),
 		},
 		Prefetch: map[string]int{
-			"probe":    envInt("MEDIA_PREFETCH_PROBE", 4),
-			"audio":    envInt("MEDIA_PREFETCH_AUDIO", 4),
-			"proxy":    envInt("MEDIA_PREFETCH_PROXY", 1),
-			"waveform": envInt("MEDIA_PREFETCH_WAVEFORM", 4),
+			"probe":    runner.EnvInt("MEDIA_PREFETCH_PROBE", 4),
+			"audio":    runner.EnvInt("MEDIA_PREFETCH_AUDIO", 4),
+			"proxy":    runner.EnvInt("MEDIA_PREFETCH_PROXY", 1),
+			"waveform": runner.EnvInt("MEDIA_PREFETCH_WAVEFORM", 4),
 		},
 	}
 	if cfg.RabbitURL == "" {
@@ -76,120 +75,28 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-
-	conn, err := amqp.Dial(cfg.RabbitURL)
-	if err != nil {
-		return fmt.Errorf("rabbitmq dial: %w", err)
-	}
-	defer conn.Close()
-
-	setup, err := conn.Channel()
-	if err != nil {
-		return err
-	}
-	if err := topology.DeclareExchanges(setup); err != nil {
-		_ = setup.Close()
-		return err
-	}
-	for _, job := range []string{"probe", "audio", "proxy", "waveform"} {
-		if err := topology.DeclareJobQueue(setup, job, 30000); err != nil {
-			_ = setup.Close()
-			return err
+	consumer := func(job string, h func(context.Context, *topology.Bus, *s3store.Client, Config, amqp.Delivery) error) runner.Consumer {
+		return runner.Consumer{
+			Job:         job,
+			Tag:         "media-" + job,
+			Prefetch:    cfg.Prefetch[job],
+			Concurrency: cfg.Prefetch[job],
+			RetryTTLMs:  runner.DefaultRetryTTLMs,
+			Handle: func(ctx context.Context, bus *topology.Bus, d amqp.Delivery) error {
+				return h(ctx, bus, store, cfg, d)
+			},
 		}
 	}
-	_ = setup.Close()
-
-	var wg sync.WaitGroup
-	errCh := make(chan error, 4)
-
-	start := func(job string, handler func(context.Context, *topology.Bus, *s3store.Client, Config, amqp.Delivery) error) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if err := consumeJob(ctx, conn, store, cfg, job, cfg.Prefetch[job], handler); err != nil && ctx.Err() == nil {
-				errCh <- err
-			}
-		}()
-	}
-
-	start("probe", handleProbe)
-	start("audio", handleAudio)
-	start("proxy", handleProxy)
-	start("waveform", handleWaveform)
-
-	log.Printf("worker-media started (probe=%d audio=%d proxy=%d waveform=%d)",
-		cfg.Prefetch["probe"], cfg.Prefetch["audio"], cfg.Prefetch["proxy"], cfg.Prefetch["waveform"])
-
-	select {
-	case <-ctx.Done():
-		wg.Wait()
-		return nil
-	case err := <-errCh:
-		wg.Wait()
-		return err
-	}
-}
-
-func consumeJob(
-	ctx context.Context,
-	conn *amqp.Connection,
-	store *s3store.Client,
-	cfg Config,
-	job string,
-	prefetch int,
-	handler func(context.Context, *topology.Bus, *s3store.Client, Config, amqp.Delivery) error,
-) error {
-	if prefetch <= 0 {
-		prefetch = 1
-	}
-	ch, err := conn.Channel()
-	if err != nil {
-		return err
-	}
-	defer ch.Close()
-
-	bus, err := topology.NewBus(ch, prefetch)
-	if err != nil {
-		return err
-	}
-	if err := ch.Qos(prefetch, 0, false); err != nil {
-		return err
-	}
-
-	queue := "q." + job
-	deliveries, err := ch.Consume(queue, "media-"+job, false, false, false, false, nil)
-	if err != nil {
-		return err
-	}
-
-	sem := make(chan struct{}, prefetch)
-	var wg sync.WaitGroup
-	for {
-		select {
-		case <-ctx.Done():
-			wg.Wait()
-			return nil
-		case d, ok := <-deliveries:
-			if !ok {
-				wg.Wait()
-				return fmt.Errorf("worker-media %s: deliveries closed", job)
-			}
-			select {
-			case <-ctx.Done():
-				wg.Wait()
-				return nil
-			case sem <- struct{}{}:
-			}
-			wg.Add(1)
-			go func(d amqp.Delivery) {
-				defer wg.Done()
-				defer func() { <-sem }()
-				if err := handler(ctx, bus, store, cfg, d); err != nil {
-					log.Printf("worker-media %s error: %v", job, err)
-				}
-			}(d)
-		}
-	}
+	return runner.Run(ctx, runner.Config{
+		Name:      "worker-media",
+		RabbitURL: cfg.RabbitURL,
+		Consumers: []runner.Consumer{
+			consumer("probe", handleProbe),
+			consumer("audio", handleAudio),
+			consumer("proxy", handleProxy),
+			consumer("waveform", handleWaveform),
+		},
+	})
 }
 
 func handleProbe(ctx context.Context, bus *topology.Bus, store *s3store.Client, cfg Config, d amqp.Delivery) error {
@@ -200,15 +107,15 @@ func handleProbe(ctx context.Context, bus *topology.Bus, store *s3store.Client, 
 	}
 	local, cleanup, err := downloadToWork(ctx, store, cfg, req.MediaID, req.SourceKey, "probe")
 	if err != nil {
-		return finish(ctx, bus, d, msg, "probe", false, nil, "DOWNLOAD", err.Error(), true)
+		return finish(ctx, bus, d, msg, "probe", runner.Result{Code: "DOWNLOAD", Message: err.Error(), Retryable: true})
 	}
 	defer cleanup()
 
 	probe, err := pipeline.ProbeFile(ctx, local)
 	if err != nil {
-		return finish(ctx, bus, d, msg, "probe", false, nil, "PROBE", err.Error(), false)
+		return finish(ctx, bus, d, msg, "probe", runner.Result{Code: "PROBE", Message: err.Error()})
 	}
-	return finish(ctx, bus, d, msg, "probe", true, probe, "", "", false)
+	return finish(ctx, bus, d, msg, "probe", runner.Result{OK: true, Output: probe})
 }
 
 func handleAudio(ctx context.Context, bus *topology.Bus, store *s3store.Client, cfg Config, d amqp.Delivery) error {
@@ -220,7 +127,7 @@ func handleAudio(ctx context.Context, bus *topology.Bus, store *s3store.Client, 
 	_ = publishProgress(ctx, bus, msg, "audio", 1, "download", "Downloading source for audio")
 	local, cleanup, err := downloadToWork(ctx, store, cfg, req.MediaID, req.SourceKey, "audio")
 	if err != nil {
-		return finish(ctx, bus, d, msg, "audio", false, nil, "DOWNLOAD", err.Error(), true)
+		return finish(ctx, bus, d, msg, "audio", runner.Result{Code: "DOWNLOAD", Message: err.Error(), Retryable: true})
 	}
 	defer cleanup()
 
@@ -258,7 +165,7 @@ func handleAudio(ctx context.Context, bus *topology.Bus, store *s3store.Client, 
 	extractWG.Wait()
 	close(errCh)
 	if first, ok := <-errCh; ok {
-		return finish(ctx, bus, d, msg, "audio", false, nil, first.code, first.err.Error(), false)
+		return finish(ctx, bus, d, msg, "audio", runner.Result{Code: first.code, Message: first.err.Error()})
 	}
 
 	analysisKey := fmt.Sprintf("media/%s/audio/analysis_16k_mono.wav", req.MediaID)
@@ -293,19 +200,19 @@ func handleAudio(ctx context.Context, bus *topology.Bus, store *s3store.Client, 
 	upWG.Wait()
 	close(upCh)
 	if first, ok := <-upCh; ok {
-		return finish(ctx, bus, d, msg, "audio", false, nil, "UPLOAD", first.err.Error(), true)
+		return finish(ctx, bus, d, msg, "audio", runner.Result{Code: "UPLOAD", Message: first.err.Error(), Retryable: true})
 	}
 	sha, _, err := pipeline.FileSHA256(analysisPath)
 	if err != nil {
-		return finish(ctx, bus, d, msg, "audio", false, nil, "HASH", err.Error(), true)
+		return finish(ctx, bus, d, msg, "audio", runner.Result{Code: "HASH", Message: err.Error(), Retryable: true})
 	}
 
-	return finish(ctx, bus, d, msg, "audio", true, map[string]string{
+	return finish(ctx, bus, d, msg, "audio", runner.Result{OK: true, Output: map[string]string{
 		"analysisKey":      analysisKey,
 		"transcriptionKey": txKey,
 		"masterKey":        masterKey,
 		"sha256":           sha,
-	}, "", "", false)
+	}})
 }
 
 func handleProxy(ctx context.Context, bus *topology.Bus, store *s3store.Client, cfg Config, d amqp.Delivery) error {
@@ -316,27 +223,27 @@ func handleProxy(ctx context.Context, bus *topology.Bus, store *s3store.Client, 
 	}
 	var req proxyPayload
 	if err := json.Unmarshal(msg.Payload, &req); err != nil || req.MediaID == "" || req.SourceKey == "" {
-		return finish(ctx, bus, d, msg, "proxy", false, nil, "INVALID_PAYLOAD", "mediaId and sourceKey required", false)
+		return finish(ctx, bus, d, msg, "proxy", runner.Result{Code: "INVALID_PAYLOAD", Message: "mediaId and sourceKey required"})
 	}
 
 	_ = publishProgress(ctx, bus, msg, "proxy", 1, "download", "Downloading source for proxy")
 	local, cleanup, err := downloadToWork(ctx, store, cfg, req.MediaID, req.SourceKey, "proxy")
 	if err != nil {
-		return finish(ctx, bus, d, msg, "proxy", false, nil, "DOWNLOAD", err.Error(), true)
+		return finish(ctx, bus, d, msg, "proxy", runner.Result{Code: "DOWNLOAD", Message: err.Error(), Retryable: true})
 	}
 	defer cleanup()
 
 	_ = publishProgress(ctx, bus, msg, "proxy", 15, "ffmpeg", "Encoding 720p proxy")
 	dest := filepath.Join(filepath.Dir(local), "proxy_720p.mp4")
 	if err := pipeline.MakeProxy(ctx, local, dest, req.Proxy); err != nil {
-		return finish(ctx, bus, d, msg, "proxy", false, nil, "PROXY", err.Error(), false)
+		return finish(ctx, bus, d, msg, "proxy", runner.Result{Code: "PROXY", Message: err.Error()})
 	}
 	_ = publishProgress(ctx, bus, msg, "proxy", 90, "upload", "Uploading proxy")
 	proxyKey := fmt.Sprintf("media/%s/proxy/proxy_720p.mp4", req.MediaID)
 	if err := store.UploadFile(ctx, cfg.MediaBucket, proxyKey, dest, "video/mp4"); err != nil {
-		return finish(ctx, bus, d, msg, "proxy", false, nil, "UPLOAD", err.Error(), true)
+		return finish(ctx, bus, d, msg, "proxy", runner.Result{Code: "UPLOAD", Message: err.Error(), Retryable: true})
 	}
-	return finish(ctx, bus, d, msg, "proxy", true, map[string]string{"proxyKey": proxyKey}, "", "", false)
+	return finish(ctx, bus, d, msg, "proxy", runner.Result{OK: true, Output: map[string]string{"proxyKey": proxyKey}})
 }
 
 func handleWaveform(ctx context.Context, bus *topology.Bus, store *s3store.Client, cfg Config, d amqp.Delivery) error {
@@ -347,27 +254,27 @@ func handleWaveform(ctx context.Context, bus *topology.Bus, store *s3store.Clien
 	}
 	var req waveformPayload
 	if err := json.Unmarshal(msg.Payload, &req); err != nil || req.MediaID == "" || req.AudioKey == "" {
-		return finish(ctx, bus, d, msg, "waveform", false, nil, "INVALID_PAYLOAD", "mediaId and audioKey required", false)
+		return finish(ctx, bus, d, msg, "waveform", runner.Result{Code: "INVALID_PAYLOAD", Message: "mediaId and audioKey required"})
 	}
 
 	_ = publishProgress(ctx, bus, msg, "waveform", 1, "download", "Downloading analysis audio")
 	local, cleanup, err := downloadToWork(ctx, store, cfg, req.MediaID, req.AudioKey, "waveform")
 	if err != nil {
-		return finish(ctx, bus, d, msg, "waveform", false, nil, "DOWNLOAD", err.Error(), true)
+		return finish(ctx, bus, d, msg, "waveform", runner.Result{Code: "DOWNLOAD", Message: err.Error(), Retryable: true})
 	}
 	defer cleanup()
 
 	_ = publishProgress(ctx, bus, msg, "waveform", 40, "peaks", "Building waveform peaks")
 	peaksPath := filepath.Join(filepath.Dir(local), "peaks.bin")
 	if err := pipeline.MakeWaveformPeaks(ctx, local, peaksPath); err != nil {
-		return finish(ctx, bus, d, msg, "waveform", false, nil, "WAVEFORM", err.Error(), false)
+		return finish(ctx, bus, d, msg, "waveform", runner.Result{Code: "WAVEFORM", Message: err.Error()})
 	}
 	peaksKey := fmt.Sprintf("media/%s/peaks/peaks.bin", req.MediaID)
 	_ = publishProgress(ctx, bus, msg, "waveform", 90, "upload", "Uploading peaks")
 	if err := store.UploadFile(ctx, cfg.MediaBucket, peaksKey, peaksPath, "application/octet-stream"); err != nil {
-		return finish(ctx, bus, d, msg, "waveform", false, nil, "UPLOAD", err.Error(), true)
+		return finish(ctx, bus, d, msg, "waveform", runner.Result{Code: "UPLOAD", Message: err.Error(), Retryable: true})
 	}
-	return finish(ctx, bus, d, msg, "waveform", true, map[string]string{"peaksKey": peaksKey}, "", "", false)
+	return finish(ctx, bus, d, msg, "waveform", runner.Result{OK: true, Output: map[string]string{"peaksKey": peaksKey}})
 }
 
 func parseSourceJob(body []byte) (*envelope.Message, sourcePayload, error) {
@@ -403,50 +310,10 @@ func downloadToWork(ctx context.Context, store *s3store.Client, cfg Config, medi
 	return dest, cleanup, nil
 }
 
-func finish(ctx context.Context, bus *topology.Bus, d amqp.Delivery, msg *envelope.Message, job string, ok bool, output any, code, errMsg string, retryable bool) error {
-	corr := msg.CorrelationID
-	if corr == "" {
-		corr = msg.MessageID
-	}
-	m, body, err := envelope.NewResult(job, corr, msg.MessageID, msg.Attempt, ok, output, code, errMsg, retryable)
-	if err != nil {
-		_ = bus.Nack(d)
-		return err
-	}
-	if err := bus.PublishResult(ctx, envelope.ResultRoutingKey(job, ok), body, m.MessageID, corr); err != nil {
-		_ = bus.Nack(d)
-		return err
-	}
-	return bus.Ack(d)
+func finish(ctx context.Context, bus *topology.Bus, d amqp.Delivery, msg *envelope.Message, job string, r runner.Result) error {
+	return runner.Finish(ctx, bus, d, job, msg, r)
 }
 
 func publishProgress(ctx context.Context, bus *topology.Bus, msg *envelope.Message, job string, pct float64, stage, message string) error {
-	corr := msg.CorrelationID
-	if corr == "" {
-		corr = msg.MessageID
-	}
-	m, body, err := envelope.NewProgress(job, corr, msg.MessageID, msg.Attempt, pct, stage, message)
-	if err != nil {
-		return err
-	}
-	return bus.PublishProgress(ctx, body, m.MessageID, corr)
-}
-
-func envOr(k, def string) string {
-	if v := os.Getenv(k); v != "" {
-		return v
-	}
-	return def
-}
-
-func envInt(k string, def int) int {
-	v := os.Getenv(k)
-	if v == "" {
-		return def
-	}
-	n, err := strconv.Atoi(v)
-	if err != nil {
-		return def
-	}
-	return n
+	return runner.PublishProgress(ctx, bus, job, msg, pct, stage, message)
 }

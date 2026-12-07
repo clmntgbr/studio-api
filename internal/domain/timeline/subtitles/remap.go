@@ -3,7 +3,7 @@ package subtitles
 import (
 	"sort"
 
-	eng "go-api/internal/timeline"
+	eng "go-api/internal/domain/timeline/engine"
 
 	"github.com/google/uuid"
 )

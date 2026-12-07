@@ -8,6 +8,7 @@ import (
 	domainmedia "go-api/internal/domain/media"
 
 	cmdmedia "go-api/internal/application/command/media"
+	"go-api/internal/domain/paginate"
 	"go-api/internal/domain/port"
 	"go-api/internal/interfaces/http/testutil"
 )
@@ -316,6 +317,21 @@ func TestMediaHandler_ListByMedia_HandlerError(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status=%d", resp.StatusCode)
+	}
+}
+
+func TestMediaHandler_List_InvalidSort_BadRequest(t *testing.T) {
+	list := &mockList{err: paginate.ErrInvalidSort}
+	h := newHandler(nil, nil, nil, nil, nil, nil, list)
+	app := mount(h, true)
+	req, _ := testutil.JSONRequest(http.MethodGet, "/api/media?sortBy=id", nil)
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
 }

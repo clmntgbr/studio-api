@@ -2,29 +2,36 @@ package main
 
 import (
 	"context"
-	"log"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 
-	"github.com/joho/godotenv"
-
 	"go-api/internal/renderworker"
+
+	"github.com/joho/godotenv"
 )
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	if err := run(); err != nil {
+		slog.Error("worker-render stopped", "err", err)
+		os.Exit(1)
+	}
+}
 
+// run returns nil on SIGINT/SIGTERM and an error when the worker cannot start
+// or stops on its own, so the process exits non-zero and the orchestrator sees it.
+func run() error {
 	_ = godotenv.Load()
 	cfg, err := renderworker.LoadConfigFromEnv()
 	if err != nil {
-		log.Fatalf("config: %v", err)
+		return fmt.Errorf("config: %w", err)
 	}
+
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	if err := renderworker.Run(ctx, cfg); err != nil {
-		slog.Error("worker-render stopped", "err", err)
-		return
-	}
+
+	return renderworker.Run(ctx, cfg)
 }

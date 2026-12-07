@@ -7,7 +7,7 @@ import (
 	domaindetection "go-api/internal/domain/detection"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
-	eng "go-api/internal/timeline"
+	eng "go-api/internal/domain/timeline/engine"
 )
 
 func buildForMedia(

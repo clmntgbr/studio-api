@@ -5,7 +5,7 @@ import (
 
 	querytimeline "go-api/internal/application/query/timeline"
 	domaintimeline "go-api/internal/domain/timeline"
-	eng "go-api/internal/timeline"
+	eng "go-api/internal/domain/timeline/engine"
 )
 
 type TimelineSegmentResponse struct {

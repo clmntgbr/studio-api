@@ -1,4 +1,4 @@
-package timeline
+package engine
 
 import (
 	"crypto/sha256"
@@ -6,18 +6,21 @@ import (
 	"fmt"
 	"sort"
 
+	"go-api/internal/domain/detection"
+
 	"github.com/google/uuid"
 )
 
-type DetectionKind string
+// DetectionKind is the detection kind owned by domain/detection.
+type DetectionKind = detection.Kind
 
 const (
-	KindSilence    DetectionKind = "silence"
-	KindFiller     DetectionKind = "filler"
-	KindRepetition DetectionKind = "repetition"
-	KindFalseStart DetectionKind = "false_start"
-	KindSponsor    DetectionKind = "sponsor"
-	KindAd         DetectionKind = "ad"
+	KindSilence    = detection.KindSilence
+	KindFiller     = detection.KindFiller
+	KindRepetition = detection.KindRepetition
+	KindFalseStart = detection.KindFalseStart
+	KindSponsor    = detection.KindSponsor
+	KindAd         = detection.KindAd
 )
 
 type Action string
@@ -59,9 +62,9 @@ type Config struct {
 	PaddingAfterMs       int
 	SpeechMinDurationMs  int
 	// CutContextMs pulls the next keep start earlier after a cut (lead-in context). 0 = off.
-	CutContextMs    int
-	SponsorsAction  Action
-	AdsAction       Action
+	CutContextMs   int
+	SponsorsAction Action
+	AdsAction      Action
 }
 
 type Input struct {

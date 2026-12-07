@@ -4,19 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
-	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	"go-api/internal/domain/render/mastersplit"
+	"go-api/internal/domain/render/renderplan"
 	s3store "go-api/internal/infrastructure/storage/s3"
-	"go-api/internal/mastersplit"
-	"go-api/internal/renderplan"
 	"go-api/internal/studio/envelope"
 	"go-api/internal/studio/topology"
+	"go-api/internal/worker/runner"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 )
@@ -33,13 +32,13 @@ type Config struct {
 func LoadConfigFromEnv() (Config, error) {
 	cfg := Config{
 		RabbitURL:    os.Getenv("RABBITMQ_URL"),
-		MediaBucket:  envOr("S3_BUCKET_MEDIA", "media"),
-		RenderBucket: envOr("S3_BUCKET_RENDERS", "renders"),
-		WorkDir:      envOr("WORK_DIR", "/tmp/work"),
-		FontsDir:     envOr("FONTS_DIR", "/usr/share/fonts/studio"),
+		MediaBucket:  runner.EnvOr("S3_BUCKET_MEDIA", "media"),
+		RenderBucket: runner.EnvOr("S3_BUCKET_RENDERS", "renders"),
+		WorkDir:      runner.EnvOr("WORK_DIR", "/tmp/work"),
+		FontsDir:     runner.EnvOr("FONTS_DIR", "/usr/share/fonts/studio"),
 		S3: s3store.Config{
 			Endpoint:  os.Getenv("S3_ENDPOINT"),
-			Region:    envOr("S3_REGION", "us-east-1"),
+			Region:    runner.EnvOr("S3_REGION", "us-east-1"),
 			AccessKey: os.Getenv("S3_ACCESS_KEY"),
 			SecretKey: os.Getenv("S3_SECRET_KEY"),
 		},
@@ -58,94 +57,55 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	conn, err := amqp.Dial(cfg.RabbitURL)
-	if err != nil {
-		return fmt.Errorf("rabbitmq dial: %w", err)
-	}
-	defer conn.Close()
-
-	setup, err := conn.Channel()
-	if err != nil {
-		return err
-	}
-	if err := topology.DeclareExchanges(setup); err != nil {
-		_ = setup.Close()
-		return err
-	}
-	if err := topology.DeclareJobQueue(setup, "render", 7200000); err != nil {
-		_ = setup.Close()
-		return err
-	}
-	_ = setup.Close()
-
-	ch, err := conn.Channel()
-	if err != nil {
-		return err
-	}
-	defer ch.Close()
-	// Hard serial: one in-flight render job at a time (no parallel encodes).
-	prefetch := 1
-	bus, err := topology.NewBus(ch, prefetch)
-	if err != nil {
-		return err
-	}
-	if err := ch.Qos(prefetch, 0, false); err != nil {
-		return err
-	}
-	deliveries, err := ch.Consume("q.render", "worker-render", false, false, false, false, nil)
-	if err != nil {
-		return err
-	}
-
-	log.Printf("worker-render started (serial prefetch=%d)", prefetch)
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case d, ok := <-deliveries:
-			if !ok {
-				return fmt.Errorf("deliveries closed")
-			}
-			// Handle inline — never spawn a goroutine per delivery.
-			if err := handle(ctx, cfg, store, bus, d); err != nil {
-				log.Printf("worker-render error: %v", err)
-			}
-		}
-	}
+	return runner.Run(ctx, runner.Config{
+		Name:      "worker-render",
+		RabbitURL: cfg.RabbitURL,
+		Consumers: []runner.Consumer{{
+			Job: "render",
+			Tag: "worker-render",
+			// Hard serial: one in-flight render job at a time (no parallel encodes).
+			Prefetch:    1,
+			Concurrency: 1,
+			RetryTTLMs:  7200000,
+			Handle: func(ctx context.Context, bus *topology.Bus, d amqp.Delivery) error {
+				return handle(ctx, cfg, store, bus, d)
+			},
+		}},
+	})
 }
 
 func handle(ctx context.Context, cfg Config, store *s3store.Client, bus *topology.Bus, d amqp.Delivery) error {
 	msg, err := envelope.Parse(d.Body)
 	if err != nil {
-		logNackErr("render", bus.Nack(d))
+		runner.LogNackErr("render", bus.Nack(d))
 		return err
 	}
 	var plan renderplan.Plan
 	if err := json.Unmarshal(msg.Payload, &plan); err != nil || plan.RenderID == "" || len(plan.Segments) == 0 {
-		return finish(ctx, bus, d, msg, false, nil, "invalid_payload", "invalid render plan", false)
+		return finish(ctx, bus, d, msg, runner.Result{Code: "invalid_payload", Message: "invalid render plan"})
 	}
 
 	workDir := filepath.Join(cfg.WorkDir, "render-"+plan.RenderID)
 	_ = os.RemoveAll(workDir)
 	if err := os.MkdirAll(workDir, 0o755); err != nil {
-		return finish(ctx, bus, d, msg, false, nil, "workdir", err.Error(), true)
+		return finish(ctx, bus, d, msg, runner.Result{Code: "workdir", Message: err.Error(), Retryable: true})
 	}
 	defer os.RemoveAll(workDir)
 
-	logProgressErr("render", publishProgress(ctx, bus, msg, 5, "download", "Downloading source media"))
+	runner.LogProgressErr("render", publishProgress(ctx, bus, msg, 5, "download", "Downloading source media"))
 	inputs, inputIdx, err := downloadUniqueInputs(ctx, store, cfg.MediaBucket, workDir, plan.Segments)
 	if err != nil {
-		return finish(ctx, bus, d, msg, false, nil, "download", err.Error(), true)
+		return finish(ctx, bus, d, msg, runner.Result{Code: "download", Message: err.Error(), Retryable: true})
 	}
 
 	assPath := ""
 	fontsDir := cfg.FontsDir
 	if plan.Subtitles != nil && plan.Subtitles.ASSKey != "" {
-		logProgressErr("render", publishProgress(ctx, bus, msg, 25, "subtitles", "Downloading burn-in track"))
+		runner.LogProgressErr("render", publishProgress(ctx, bus, msg, 25, "subtitles", "Downloading burn-in track"))
 		assPath = filepath.Join(workDir, "subs.ass")
 		if err := store.DownloadFile(ctx, cfg.RenderBucket, plan.Subtitles.ASSKey, assPath); err != nil {
 			if err2 := store.DownloadFile(ctx, cfg.MediaBucket, plan.Subtitles.ASSKey, assPath); err2 != nil {
-				return finish(ctx, bus, d, msg, false, nil, "ass_download", err.Error(), true)
+				return finish(ctx, bus, d, msg, runner.Result{Code: "ass_download", Message: err.Error(), Retryable: true})
 			}
 		}
 		if plan.Subtitles.FontsDir != "" {
@@ -156,46 +116,46 @@ func handle(ctx context.Context, cfg Config, store *s3store.Client, bus *topolog
 	var cropDoc *cropPathDoc
 	mode := strings.ToLower(plan.Crop.Mode)
 	if (mode == "face_track" || mode == "speaker_track") && plan.Crop.PathKey != nil && *plan.Crop.PathKey != "" {
-		logProgressErr("render", publishProgress(ctx, bus, msg, 30, "crop_path", "Downloading face track"))
+		runner.LogProgressErr("render", publishProgress(ctx, bus, msg, 30, "crop_path", "Downloading face track"))
 		local := filepath.Join(workDir, "crop_path.json")
 		key := strings.TrimPrefix(*plan.Crop.PathKey, "/")
 		if err := store.DownloadFile(ctx, cfg.MediaBucket, key, local); err != nil {
-			return finish(ctx, bus, d, msg, false, nil, "crop_path", err.Error(), true)
+			return finish(ctx, bus, d, msg, runner.Result{Code: "crop_path", Message: err.Error(), Retryable: true})
 		}
 		doc, err := loadCropPath(local)
 		if err != nil {
-			return finish(ctx, bus, d, msg, false, nil, "crop_path", err.Error(), false)
+			return finish(ctx, bus, d, msg, runner.Result{Code: "crop_path", Message: err.Error()})
 		}
 		cropDoc = doc
 	}
 
-	logProgressErr("render", publishProgress(ctx, bus, msg, 40, "ffmpeg", "Encoding output"))
+	runner.LogProgressErr("render", publishProgress(ctx, bus, msg, 40, "ffmpeg", "Encoding output"))
 	outLocal := filepath.Join(workDir, "out.mp4")
 	if err := runFFmpeg(ctx, workDir, inputs, inputIdx, plan, outLocal, assPath, fontsDir, cropDoc); err != nil {
-		return finish(ctx, bus, d, msg, false, nil, "ffmpeg", err.Error(), true)
+		return finish(ctx, bus, d, msg, runner.Result{Code: "ffmpeg", Message: err.Error(), Retryable: true})
 	}
 
 	info, err := os.Stat(outLocal)
 	if err != nil {
-		return finish(ctx, bus, d, msg, false, nil, "stat", err.Error(), false)
+		return finish(ctx, bus, d, msg, runner.Result{Code: "stat", Message: err.Error()})
 	}
 	key := plan.OutputKey
-	logProgressErr("render", publishProgress(ctx, bus, msg, 90, "upload", "Uploading render output"))
+	runner.LogProgressErr("render", publishProgress(ctx, bus, msg, 90, "upload", "Uploading render output"))
 	if err := store.UploadFile(ctx, cfg.RenderBucket, key, outLocal, "video/mp4"); err != nil {
-		return finish(ctx, bus, d, msg, false, nil, "upload", err.Error(), true)
+		return finish(ctx, bus, d, msg, runner.Result{Code: "upload", Message: err.Error(), Retryable: true})
 	}
 
 	var partKeys []string
 	if plan.Kind == "master" && strings.TrimSpace(plan.MasterSplit) != "" {
-		logProgressErr("render", publishProgress(ctx, bus, msg, 93, "split", "Splitting master for multi-upload"))
+		runner.LogProgressErr("render", publishProgress(ctx, bus, msg, 93, "split", "Splitting master for multi-upload"))
 		keys, err := splitAndUploadMaster(ctx, store, cfg.RenderBucket, workDir, outLocal, plan)
 		if err != nil {
-			return finish(ctx, bus, d, msg, false, nil, "master_split", err.Error(), true)
+			return finish(ctx, bus, d, msg, runner.Result{Code: "master_split", Message: err.Error(), Retryable: true})
 		}
 		partKeys = keys
 	}
 
-	logProgressErr("render", publishProgress(ctx, bus, msg, 100, "done", "Render completed"))
+	runner.LogProgressErr("render", publishProgress(ctx, bus, msg, 100, "done", "Render completed"))
 	payload := map[string]any{
 		"outputKey":  key,
 		"durationMs": estimateDurationMs(plan),
@@ -204,7 +164,7 @@ func handle(ctx context.Context, cfg Config, store *s3store.Client, bus *topolog
 	if len(partKeys) > 0 {
 		payload["outputParts"] = partKeys
 	}
-	return finish(ctx, bus, d, msg, true, payload, "", "", false)
+	return finish(ctx, bus, d, msg, runner.Result{OK: true, Output: payload})
 }
 
 // maxFilterSegments caps filter_complex size to avoid ffmpeg OOM on dense cut lists.
@@ -697,50 +657,17 @@ func estimateDurationMs(plan renderplan.Plan) int64 {
 	return total
 }
 
-func finish(ctx context.Context, bus *topology.Bus, d amqp.Delivery, msg *envelope.Message, ok bool, output any, code, errMsg string, retryable bool) error {
-	corr := msg.CorrelationID
-	m, body, err := envelope.NewResult("render", corr, msg.MessageID, msg.Attempt, ok, output, code, errMsg, retryable)
-	if err != nil {
-		logNackErr("render", bus.Nack(d))
-		return err
-	}
-	if err := bus.PublishResult(ctx, envelope.ResultRoutingKey("render", ok), body, m.MessageID, corr); err != nil {
-		logNackErr("render", bus.Nack(d))
-		return err
-	}
-	return bus.Ack(d)
-}
-
-func publishProgress(ctx context.Context, bus *topology.Bus, msg *envelope.Message, pct float64, stage, message string) error {
-	m, body, err := envelope.NewProgress("render", msg.CorrelationID, msg.MessageID, msg.Attempt, pct, stage, message)
-	if err != nil {
-		return err
-	}
-	return bus.PublishProgress(ctx, body, m.MessageID, msg.CorrelationID)
-}
-
-func logNackErr(worker string, err error) {
-	if err != nil {
-		slog.Warn("message nack failed", "worker", worker, "err", err)
-	}
-}
-
-func logProgressErr(worker string, err error) {
-	if err != nil {
-		slog.Warn("publish progress failed", "worker", worker, "err", err)
-	}
-}
-
-func envOr(k, def string) string {
-	if v := os.Getenv(k); v != "" {
-		return v
-	}
-	return def
-}
-
 func maxFloat(a, b float64) float64 {
 	if a > b {
 		return a
 	}
 	return b
+}
+
+func finish(ctx context.Context, bus *topology.Bus, d amqp.Delivery, msg *envelope.Message, r runner.Result) error {
+	return runner.Finish(ctx, bus, d, "render", msg, r)
+}
+
+func publishProgress(ctx context.Context, bus *topology.Bus, msg *envelope.Message, pct float64, stage, message string) error {
+	return runner.PublishProgress(ctx, bus, "render", msg, pct, stage, message)
 }

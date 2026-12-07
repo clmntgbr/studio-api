@@ -1,4 +1,7 @@
-package pipeline
+// Package joberr classifies job failures as retryable or permanent. It is shared by
+// the pipeline workers (which report the class in their result envelope) and the
+// results consumer (which decides between retry and dead-letter).
+package joberr
 
 import (
 	"errors"

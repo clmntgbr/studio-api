@@ -9,7 +9,7 @@ import (
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 	domainrender "go-api/internal/domain/render"
-	"go-api/internal/renderplan"
+	"go-api/internal/domain/render/renderplan"
 
 	"github.com/google/uuid"
 )

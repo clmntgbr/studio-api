@@ -13,7 +13,6 @@ import (
 	transcriptcmd "go-api/internal/application/command/transcript"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
-	"go-api/internal/pipeline"
 	"go-api/internal/studio/envelope"
 	"go-api/internal/studio/topology"
 
@@ -357,9 +356,9 @@ func (c *ResultsConsumer) onSilenceSucceeded(ctx context.Context, msg *envelope.
 	if err != nil {
 		return err
 	}
-	intervals := make([]pipeline.SilenceInterval, 0, len(out.Intervals))
+	intervals := make([]domainmedia.SilenceInterval, 0, len(out.Intervals))
 	for _, iv := range out.Intervals {
-		intervals = append(intervals, pipeline.SilenceInterval{StartMs: iv.StartMs, EndMs: iv.EndMs})
+		intervals = append(intervals, domainmedia.SilenceInterval{StartMs: iv.StartMs, EndMs: iv.EndMs})
 	}
 	hCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()

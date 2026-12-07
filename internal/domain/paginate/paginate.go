@@ -1,6 +1,9 @@
 package paginate
 
-import "math"
+import (
+	"errors"
+	"math"
+)
 
 const (
 	OrderByAsc   = "asc"
@@ -8,6 +11,9 @@ const (
 	DefaultLimit = 20
 	MaxLimit     = 200
 )
+
+// ErrInvalidSort is returned when sortBy is not one of the fields a listing allows.
+var ErrInvalidSort = errors.New("invalid sort field")
 
 type PaginateQuery struct {
 	Page    int    `query:"page" validate:"omitempty,min=1"`

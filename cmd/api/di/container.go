@@ -27,6 +27,7 @@ import (
 	appclock "go-api/internal/infrastructure/clock"
 	"go-api/internal/infrastructure/config"
 	"go-api/internal/infrastructure/messaging/studiojobs"
+	"go-api/internal/infrastructure/netguard"
 	"go-api/internal/infrastructure/persistence/outbox"
 	"go-api/internal/infrastructure/persistence/read"
 	"go-api/internal/infrastructure/persistence/write"
@@ -106,7 +107,7 @@ func NewContainer(db *gorm.DB, env *config.Config) *Container {
 	presignPartsHandler := mediacmd.NewPresignPartsHandler(mediaWriteRepo, storage, env.S3BucketMedia, env.S3PublicEndpoint)
 	markSourceReadyHandler := mediacmd.NewMarkSourceReadyHandler(mediaWriteRepo, outboxRepo, sysClock)
 	completeUploadHandler := mediacmd.NewCompleteUploadHandler(mediaWriteRepo, storage, env.S3BucketMedia, markSourceReadyHandler)
-	fromURLHandler := mediacmd.NewFromURLHandler(mediaWriteRepo, outboxRepo, jobPublisher, sysClock)
+	fromURLHandler := mediacmd.NewFromURLHandler(mediaWriteRepo, outboxRepo, jobPublisher, netguard.NewValidator(), sysClock)
 	deleteMediaHandler := mediacmd.NewDeleteMediaHandler(mediaWriteRepo)
 	getMediaHandler := querymedia.NewGetMediaHandler(mediaReadRepo)
 	listMediaHandler := querymedia.NewListMediaHandler(mediaReadRepo)

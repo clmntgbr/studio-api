@@ -2,13 +2,14 @@ package timeline
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	domaindetection "go-api/internal/domain/detection"
 	domainmedia "go-api/internal/domain/media"
 	domaintimeline "go-api/internal/domain/timeline"
+	eng "go-api/internal/domain/timeline/engine"
 	appclock "go-api/internal/infrastructure/clock"
-	eng "go-api/internal/timeline"
 
 	"github.com/google/uuid"
 )
@@ -209,7 +210,7 @@ func TestRebuildHandler_Handle(t *testing.T) {
 			MediaID:     mediaID,
 			OwnerUserID: uuid.New(),
 		})
-		if err != domainmedia.ErrNotFound {
+		if !errors.Is(err, domainmedia.ErrNotFound) {
 			t.Fatalf("err=%v", err)
 		}
 	})
