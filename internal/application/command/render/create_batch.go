@@ -3,9 +3,11 @@ package render
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
+	"go-api/internal/application/apperr"
 	mediacmd "go-api/internal/application/command/media"
 	domainmedia "go-api/internal/domain/media"
 	domainrender "go-api/internal/domain/render"
@@ -36,13 +38,13 @@ func NewCreateBatchHandler(create *CreateHandler) *CreateBatchHandler {
 
 func (h *CreateBatchHandler) Handle(ctx context.Context, cmd CreateBatchCommand) (*domainrender.Batch, error) {
 	if !cmd.IncludeMaster && len(cmd.ClipIDs) == 0 {
-		return nil, errors.New("includeMaster and/or clipIds required")
+		return nil, apperr.Invalid("includeMaster and/or clipIds required")
 	}
 	if cmd.MediaID == uuid.Nil {
-		return nil, errors.New("mediaId is required")
+		return nil, apperr.Invalid("mediaId is required")
 	}
 	if cmd.PresetID == uuid.Nil {
-		return nil, errors.New("presetId is required")
+		return nil, apperr.Invalid("presetId is required")
 	}
 	if len(cmd.ClipIDs) > domainrender.MaxBatchClips {
 		return nil, errors.New("at most 50 clipIds allowed per batch")
@@ -61,7 +63,7 @@ func (h *CreateBatchHandler) Handle(ctx context.Context, cmd CreateBatchCommand)
 	now := time.Now().UTC()
 	batch.StartedAt = &now
 	if err := h.create.renders.SaveBatch(ctx, batch); err != nil {
-		return nil, errors.New("failed to create render batch")
+		return nil, fmt.Errorf("create render batch: %w", err)
 	}
 
 	if err := mediacmd.ActivateStep(ctx, h.create.clock, h.create.media, cmd.MediaID, domainmedia.StepRender, now); err != nil {

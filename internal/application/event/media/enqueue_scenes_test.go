@@ -8,7 +8,7 @@ import (
 )
 
 func TestWorkerDI_ProxyReadyDoesNotEnqueueScenesOrReframe(t *testing.T) {
-	root := filepath.Join("..", "..", "..", "..", "cmd", "worker", "di", "container.go")
+	root := filepath.Join("..", "..", "..", "..", "cmd", "event-worker", "di", "container.go")
 	b, err := os.ReadFile(root)
 	if err != nil {
 		t.Fatal(err)

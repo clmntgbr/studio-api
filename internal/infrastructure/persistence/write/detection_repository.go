@@ -6,6 +6,7 @@ import (
 
 	domaindetection "go-api/internal/domain/detection"
 	"go-api/internal/infrastructure/persistence/dbtype"
+	"go-api/internal/infrastructure/persistence/model"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -33,7 +34,7 @@ func (r *detectionWriteRepository) SaveMany(ctx context.Context, items []*domain
 	if len(items) == 0 {
 		return nil
 	}
-	rows := make([]*DetectionModel, 0, len(items))
+	rows := make([]*model.DetectionModel, 0, len(items))
 	for _, d := range items {
 		rows = append(rows, detectionModelFromDomain(d))
 	}
@@ -43,7 +44,7 @@ func (r *detectionWriteRepository) SaveMany(ctx context.Context, items []*domain
 func (r *detectionWriteRepository) DeleteByMediaAndKind(ctx context.Context, mediaFileID uuid.UUID, kind domaindetection.Kind) error {
 	return DBWithContext(ctx, r.db).
 		Where("media_file_id = ? AND kind = ?", mediaFileID, string(kind)).
-		Delete(&DetectionModel{}).Error
+		Delete(&model.DetectionModel{}).Error
 }
 
 func (r *detectionWriteRepository) SaveOverride(ctx context.Context, o *domaindetection.Override) error {
@@ -51,19 +52,19 @@ func (r *detectionWriteRepository) SaveOverride(ctx context.Context, o *domainde
 }
 
 func (r *detectionWriteRepository) DeleteOverride(ctx context.Context, id uuid.UUID) error {
-	return DBWithContext(ctx, r.db).Where("id = ?", id).Delete(&UserOverrideModel{}).Error
+	return DBWithContext(ctx, r.db).Where("id = ?", id).Delete(&model.UserOverrideModel{}).Error
 }
 
 func (r *detectionWriteRepository) DeleteOverridesByMedia(ctx context.Context, mediaFileID uuid.UUID) error {
-	return DBWithContext(ctx, r.db).Where("media_file_id = ?", mediaFileID).Delete(&UserOverrideModel{}).Error
+	return DBWithContext(ctx, r.db).Where("media_file_id = ?", mediaFileID).Delete(&model.UserOverrideModel{}).Error
 }
 
-func detectionModelFromDomain(d *domaindetection.Detection) *DetectionModel {
+func detectionModelFromDomain(d *domaindetection.Detection) *model.DetectionModel {
 	meta := d.Payload
 	if len(meta) == 0 {
 		meta = json.RawMessage(`{}`)
 	}
-	return &DetectionModel{
+	return &model.DetectionModel{
 		ID:             d.ID,
 		MediaFileID:    d.MediaFileID,
 		Kind:           string(d.Kind),
@@ -78,13 +79,13 @@ func detectionModelFromDomain(d *domaindetection.Detection) *DetectionModel {
 	}
 }
 
-func overrideModelFromDomain(o *domaindetection.Override) *UserOverrideModel {
+func overrideModelFromDomain(o *domaindetection.Override) *model.UserOverrideModel {
 	var kind *string
 	if o.Kind != nil {
 		k := string(*o.Kind)
 		kind = &k
 	}
-	return &UserOverrideModel{
+	return &model.UserOverrideModel{
 		ID:            o.ID,
 		MediaFileID:   o.MediaFileID,
 		Kind:          kind,

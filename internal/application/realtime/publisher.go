@@ -2,7 +2,7 @@ package realtime
 
 import (
 	"context"
-	"log"
+	"log/slog"
 
 	"go-api/internal/application/messaging"
 	"go-api/internal/domain/port"
@@ -33,13 +33,10 @@ func (p *Publisher) ToMembers(
 	for _, memberID := range memberIDs {
 		if err := p.transport.PublishToUser(ctx, memberID, eventType, payload); err != nil {
 			// Best-effort: never fail the domain event pipeline on realtime outages.
-			log.Printf(
-				"centrifugo publish failed type=%s userId=%s: %v",
-				eventType, memberID, err,
-			)
+			slog.Warn("centrifugo publish failed", "type", eventType, "user_id", memberID, "err", err)
 			continue
 		}
-		log.Printf("centrifugo published type=%s userId=%s", eventType, memberID)
+		slog.Debug("centrifugo published", "type", eventType, "user_id", memberID)
 	}
 	return nil
 }
@@ -76,10 +73,10 @@ func (p *Publisher) ToUser(
 	eventType := EventType(entity, action)
 	if err := p.transport.PublishToUser(ctx, userID, eventType, payload); err != nil {
 		// Best-effort: never fail the domain event pipeline on realtime outages.
-		log.Printf("centrifugo publish failed type=%s userId=%s: %v", eventType, userIDRaw, err)
+		slog.Warn("centrifugo publish failed", "type", eventType, "user_id", userIDRaw, "err", err)
 		return nil
 	}
-	log.Printf("centrifugo published type=%s userId=%s", eventType, userIDRaw)
+	slog.Debug("centrifugo published", "type", eventType, "user_id", userIDRaw)
 	return nil
 }
 
@@ -98,9 +95,9 @@ func (p *Publisher) ToMedia(
 	eventType := EventType(entity, action)
 	if err := p.transport.PublishToMedia(ctx, mediaID, eventType, payload); err != nil {
 		// Best-effort: never fail the domain event pipeline on realtime outages.
-		log.Printf("centrifugo publish failed type=%s mediaId=%s: %v", eventType, mediaIDRaw, err)
+		slog.Warn("centrifugo publish failed", "type", eventType, "media_id", mediaIDRaw, "err", err)
 		return nil
 	}
-	log.Printf("centrifugo published type=%s mediaId=%s", eventType, mediaIDRaw)
+	slog.Debug("centrifugo published", "type", eventType, "media_id", mediaIDRaw)
 	return nil
 }

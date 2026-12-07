@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"go-api/internal/application/messaging"
-	"go-api/internal/studio/joberr"
 	"go-api/internal/studio/topology"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -42,10 +41,6 @@ func isResultsRetryable(err error) bool {
 	var retryable *messaging.RetryableError
 	if errors.As(err, &retryable) {
 		return true
-	}
-	var classified *joberr.ClassifiedError
-	if errors.As(err, &classified) {
-		return classified.Class == joberr.ErrorRetryable
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return true

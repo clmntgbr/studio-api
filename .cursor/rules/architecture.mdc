@@ -12,12 +12,13 @@ This file is the single source of truth for architecture conventions. Keep rules
 ## Layers (dependency rule)
 
 ```
-cmd/*/di → interfaces/http → application/{command,query,event,registry} → domain
+cmd/*/di → transport/http → application/{command,query,event,registry} → domain
                 ↑                              ↑
          presenter                   infrastructure (adapters)
 ```
 
-- **domain** never imports `infrastructure`, `interfaces`, `application`, or `cmd`
+- **domain** never imports `infrastructure`, `transport`, `application`, or `cmd`
+- Transactions spanning several repositories (aggregate + outbox) go through `port.TxManager`; the repositories' own `WithTransaction` is kept only for existing code
 - **application** depends only on `domain` (and small shared app helpers like `application/messaging` or `application/realtime`) — never concrete adapters
 - Wire concrete implementations only in `cmd/*/di`
 - Logic that does I/O (exec, network, DNS) never lives in a package imported by `application`: put it behind a `domain/port` interface. Pure logic that `application` needs goes under `domain/`.
@@ -25,7 +26,7 @@ cmd/*/di → interfaces/http → application/{command,query,event,registry} → 
 
 ### Provider-specific code at the HTTP boundary
 
-`interfaces/http` may import `infrastructure` only in the two cases below. Everywhere else, depend on a port.
+`transport/http` may import `infrastructure` only in the two cases below. Everywhere else, depend on a port.
 
 - **Never** type a `<resource>_ports.go` interface on an infrastructure struct. A ports file exists to decouple; using a concrete adapter type there defeats its purpose and drags the vendor into every test. Define a neutral type in `domain/port` and map it in the adapter (example: `port.RealtimeConnection`).
 - **Webhook adapters may speak the provider's dialect.** A provider webhook handler and its signature-verification middleware legitimately import the vendor SDK to deserialize and authenticate the payload — that is the whole job. The constraint is containment: the vendor type must be translated into a command or a domain type inside the handler and must never reach `application` or `domain`.
@@ -39,34 +40,37 @@ internal/
                           (e.g. timeline/engine, timeline/export, timeline/subtitles,
                           render/renderplan, render/mastersplit, transcript/srt)
   domain/event/           DomainEvent interface
-  domain/paginate/        PaginateQuery / PaginateResponse
+  domain/paginate/        paginate.Query (page request, no HTTP tags)
   domain/port/            Outbox, messaging, dedup, realtime, URL validation, external ports
   application/command/    sync write use-cases
   application/query/      read models / views
   application/event/      async handlers (+ dedup wrappers, realtime publish)
   application/realtime/   WS event type helpers (entity.action, not *.v1)
-  application/registry/   HandlerRegistry (Register / Dispatch)
+  application/registry/   Registry (Register / Dispatch)
   infrastructure/
     persistence/write|read|outbox|processed
     messaging/rabbitmq/   publisher, consumer, topology (retry/DLQ)
     netguard/             SSRF URL validation (implements port.URLValidator)
     config|<vendor adapters>/...
-  interfaces/http/
+  transport/http/
     handler/              HTTP handlers + *_ports.go (test seams)
       test/<resource>/    handler HTTP tests (one package per resource)
     testutil/             shared Fiber/HTTP test helpers + fixtures
-    dto/                  request/response DTOs
+    clerkwebhook/         Clerk webhook payloads (shared by middleware and handler)
+    httpctx/              request-scoped values (authenticated user)
+    httperr/              the API error handler (status + JSON body for any error)
     presenter/            API response shapes
-    validation/           struct tags + Fiber error handler
+    validation/           struct tags + Fiber StructValidator
   studio/envelope|topology|joberr/  job protocol shared by the API side and the workers
   worker/runner/          shared bootstrap of the pipeline workers (AMQP, dispatch, result/progress)
-  <job>/                  one package per pipeline worker binary (fetch, media, silence, ...):
-                          payload parsing + job logic only; wiring goes through worker/runner
-  pipeline/               ffmpeg / ffprobe / yt-dlp exec, used by the workers only
+  worker/<job>worker/     one package per pipeline worker binary (fetchworker, mediaworker,
+                          silenceworker, ...): payload parsing + job logic only, wiring
+                          through worker/runner
+  worker/pipeline/        ffmpeg / ffprobe / yt-dlp exec, used by the workers only
   fixtures/external/      recorded provider payloads replayed by workers in mock mode
 cmd/
   api/                    HTTP server
-  worker/                 outbox relay + main RabbitMQ consumer
+  event-worker/           outbox relay + main RabbitMQ consumer
   cli/                    SQL migrations (goose) + schema check
   <extra>/                optional specialized binaries (scheduler, pipeline workers, ...)
 migrations/               *.sql (schema source of truth)
@@ -78,7 +82,7 @@ migrations/               *.sql (schema source of truth)
 - **Long/heavy work** uses async consumers or dedicated processes (`202 Accepted` + tracking when needed).
 - **No physical read/write DB split** by default — same Postgres; write repos use aggregates, read repos return views.
 - **Version event types** from day one: `user.created.v1`, `order.paid.v1`, ...
-- Prefer **one main worker process** with internal dispatch via `HandlerRegistry`.
+- Prefer **one main worker process** with internal dispatch via `Registry`.
 - Prefer **one shared/main queue** initially; split only when throughput, ownership, or scaling requires it.
 
 ## Domain events & aggregates
@@ -110,19 +114,19 @@ normalization order. There is one pagination contract for those endpoints.
 
 **Bare arrays are allowed** when the client needs the complete set in one shot: a catalog (`GET /plans`)
 or a graph/editor resource (`steps`, `connections`, workflow `variables`, step `assertions`, available
-variables for a step). Do not wrap those in `PaginateResponse`.
+variables for a step). Do not wrap those in `presenter.Page`.
 
 ### Response shape (mandatory for paginated collections)
 
-- Return `paginate.PaginateResponse`, always built with `paginate.NewPaginateResponse(members, total, query)`.
+- Return `presenter.Page[T]`, always built with `presenter.NewPage(members, total, query)`. The JSON key of the items is `members`.
 - Never hand-roll an envelope in a handler (no `fiber.Map{"items": …}`, no `{"success": …, "data": …}`).
-- `total` is the count **before** `LIMIT`/`OFFSET`; `NewPaginateResponse` derives `totalPages` from it.
+- `total` is the count **before** `LIMIT`/`OFFSET`; `NewPage` derives `totalPages` from it.
 - Presenter mappers must allocate with `make([]T, 0, len(views))` so an empty page serializes as `[]`, not `null`.
 
 ### Query binding
 
-- Bind `paginate.PaginateQuery` directly, or embed it in an anonymous struct when the endpoint takes extra filters.
-- Never redeclare a field `PaginateQuery` already provides (`page`, `limit`, `sortBy`, `orderBy`, `search`) — an outer field shadows the embedded one and silently splits the value in two.
+- Bind `presenter.PageQuery` (HTTP tags) and convert it with `.Domain()` to `paginate.Query` (no tags: the domain does not know HTTP). Embed `presenter.PageQuery` in an anonymous struct when the endpoint takes extra filters.
+- Never redeclare a field `PageQuery` already provides (`page`, `limit`, `sortBy`, `orderBy`, `search`) — an outer field shadows the embedded one and silently splits the value in two.
 - Extra filters are plain fields on the wrapper struct, passed to the application layer alongside the normalized query.
 
 ### Normalization order (mandatory)
@@ -133,16 +137,14 @@ only fixes the numbers echoed in the response while the repository already ran w
 To apply a resource-specific default, capture emptiness before normalizing:
 
 ```go
-var listQuery struct {
-	paginate.PaginateQuery
+var req struct {
+	presenter.PageQuery
 	Method []string `query:"method"`
 }
-if err := c.Bind().Query(&listQuery); err != nil {
-	return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-		"message": "Invalid query parameters",
-		"errors":  err.Error(),
-	})
+if err := c.Bind().Query(&req); err != nil {
+	return &validation.Error{Message: "Invalid query parameters"}
 }
+listQuery := req.Domain()
 
 sortBy, orderBy := listQuery.SortBy, listQuery.OrderBy
 listQuery.Normalize()
@@ -155,20 +157,23 @@ if orderBy == "" {
 
 views, total, err := h.listHandler.Handle(c.Context(), query.ListXxxQuery{
 	ProjectID: projectID,
-	Query:     listQuery.PaginateQuery,
-	Methods:   listQuery.Method,
+	Query:     listQuery,
+	Methods:   req.Method,
 })
-// …
-return c.Status(fiber.StatusOK).JSON(paginate.NewPaginateResponse(
+if err != nil {
+	return httperr.Fail(err, "Failed to list xxx")
+}
+return c.Status(fiber.StatusOK).JSON(presenter.NewPage(
 	presenter.NewXxxListResponseFromViews(views),
 	int(total),
-	listQuery.PaginateQuery,
+	listQuery,
 ))
 ```
 
 ### Read repositories
 
-- Prefer the shared GORM `Paginate(db, query)` helper in `infrastructure/persistence/read`; it returns the scoped query and the total. Do not duplicate it in `write`.
+- Prefer the shared GORM `Paginate(db, query, sortable, defaultColumn)` helper in `infrastructure/persistence/read`; it returns the scoped query and the total. `sortable` maps every accepted `sortBy` value to a column: user input must never reach `ORDER BY` (an unknown value returns `paginate.ErrInvalidSort`, answered 400). Do not duplicate it in `write`.
+- A missing row is reported with the aggregate's `ErrNotFound` sentinel. Some read repositories still return `(nil, nil)` (transcript, detection, timeline, media, outputpreset, user, subtitlestyle, render, clip): do not copy that in new code.
 - Offset comes from `query.Offset()` — it is a **method**, not a field. Passing `query.Offset` binds a func value.
 - Raw SQL must use named parameters (`@name`) rather than `?`. Postgres operators containing `?` (`jsonb ?`, `?|`, `?&`) are otherwise rewritten as bind placeholders and produce a syntax error at runtime.
 - Raw SQL is not covered by automated tests: handler tests mock the query handler and there is no integration test suite. Any new or modified `db.Raw` query must be executed manually against a real database (example: `psql` on the `compose.dev.yaml` instance) before merging.
@@ -178,14 +183,14 @@ return c.Status(fiber.StatusOK).JSON(paginate.NewPaginateResponse(
 - **All incoming payloads must be validated, always. No exception.**
 - Validate request body always.
 - Path params validated with direct parsing (example: `uuid.Parse(...)`) are acceptable; dedicated path DTOs are optional.
-- Pagination/filter query params normalized via `PaginateQuery.Normalize()` are acceptable; dedicated validator tags are optional for those query structs.
+- Pagination/filter query params normalized via `paginate.Query.Normalize()` are acceptable; dedicated validator tags are optional for those query structs.
 - Header validation is required only for business-specific headers handled in endpoint logic; authentication/webhook/security headers may be validated in middleware.
-- Perform validation at the HTTP boundary (`interfaces/http`) before calling application handlers.
+- Perform validation at the HTTP boundary (`transport/http`) before calling application handlers.
 - Use explicit DTOs per endpoint; never bind directly to domain entities.
 - Reject invalid payloads with consistent `400` responses and clear field-level errors.
 - Validate event payloads before processing in consumers (schema/version required).
 - Never trust external provider payloads (webhooks, queues, third-party APIs); validate and sanitize first.
-- Always validate through `validation.Struct` / `validation.BindBody`. Never instantiate a local `validator.New()` in a handler: it loses the JSON tag names and the custom validators registered in `validation.init()`, and returning its error raw produces a plain-text `500` instead of a field-level `400`.
+- Always validate through `validation.BindBody` / `validation.BindAndValidateQuery` (Fiber validates every `c.Bind()` with `validation.StructValidator`) or `validation.Struct` for payloads that are not bound by Fiber. Never instantiate a local `validator.New()` in a handler: it loses the JSON tag names and the custom validators registered in `validation.init()`, and returning its error raw produces a plain-text `500` instead of a field-level `400`.
 
 ## Error envelope
 
@@ -200,6 +205,13 @@ One shape for every error response, on every endpoint including webhooks:
 - `code` is optional, for machine-readable business cases (example: `WRONG_ORGANIZATION`).
 - **Never put an internal error string in the response.** `err.Error()` may expose driver, SQL, or provider details. Log it server-side and return a generic `message`. Sentinel errors whose text is a deliberate part of the contract may be surfaced, but only on `4xx`.
 
+### How errors flow
+
+- Use cases return typed errors from `application/apperr`: `apperr.Invalid` (400), `apperr.NotFound` (404), `apperr.Conflict` (409), `apperr.Unprocessable` (422). Their `Msg` is the public message. Wrap causes with `fmt.Errorf("verb object: %w", err)`, never replace them with `errors.New("failed to …")`.
+- The domain cannot import `apperr`: its sentinels (`ErrNotFound`, …) are mapped in `httperr` (`domainErrors`).
+- Handlers never pick an error status or write an error body. They `return err`, or `return httperr.Fail(err, "Failed to …")` to give the public message of the 500 when the error is unknown. `httperr.ErrorHandler` is the only place that maps errors, writes the body and logs 5xx with the request id.
+- Never match error text (`strings.Contains(err.Error(), …)`): add a kind or a sentinel instead.
+
 ## Outbox
 
 - Table `outbox_events`; store in the same transaction as the write.
@@ -208,7 +220,7 @@ One shape for every error response, on every endpoint including webhooks:
 
 ## Event handlers & registry
 
-- Register handlers in `cmd/worker/di` on `HandlerRegistry`.
+- Register handlers in `cmd/event-worker/di` on `Registry`.
 - If the project has specialized consumers, register those handlers in `cmd/<binary>/di`.
 - Multiple handlers per event type are allowed.
 - Handler names used for dedup must be stable strings.
@@ -252,16 +264,20 @@ Keep orchestration (enqueue next step, finalize, cleanup, realtime publish) on t
 - Vendor SDKs/clients live under `infrastructure/<vendor>/`.
 - JSON API/presenter tags are camelCase.
 - Keep external contracts as defined (do not rename third-party payload fields).
-- DI folders: `cmd/<binary>/di` (manual composition).
+- DI folders: `cmd/<binary>/di` (manual composition). `NewContainer` returns `(*Container, error)`; only `main` exits.
+- Import aliases: one per package, everywhere. `<pkg>cmd`, `<pkg>query`, `<pkg>event` for `application/{command,query,event}/<pkg>`; `domain<pkg>` for `domain/<aggregate>`. No alias for packages whose name is already unique (`port`, `paginate`, `engine`, `httpctx`, …).
+- Receivers of `*Handler` types are named `h`.
+- Domain vocabulary: [`docs/glossary.md`](../../docs/glossary.md).
 
-## HTTP handlers (interfaces/http)
+## HTTP handlers (transport/http)
 
 - Handlers call application command/query handlers **directly** — no generic bus.
 - One file per resource: `<resource>_handler.go`.
 - Only four filename suffixes are allowed in the handler package root, all prefixed by the resource: `<resource>_handler.go`, `<resource>_ports.go`, `<resource>_helpers.go` (unexported helpers shared by that resource's methods), `<resource>_test_exports.go`. A file that fits none of these belongs elsewhere.
 - Inject dependencies through **port interfaces** defined in `<resource>_ports.go` (unexported `…Handler` interfaces per command/query port). Concrete application handlers satisfy these interfaces; DI in `cmd/api/di` stays unchanged.
 - Keep production handlers free of test-only logic. Rare cross-package test hooks live in `<resource>_test_exports.go` at the handler package root (suffix `ForTest`, one file per resource when needed — example: `endpoint_test_exports.go`, `billing_webhook_test_exports.go`). Keep these files small; never add business logic.
-- Wire `validation.FiberErrorHandler` in the API app and in tests (`testutil.NewTestApp()`).
+- Wire `httperr.ErrorHandler` and `validation.StructValidator{}` in the API app and in tests (`testutil.NewTestApp()`).
+- Read the authenticated user with `httpctx.GetUser(c)` and `return err` when it fails (`httpctx.ErrNoUser` → 401).
 
 ### Route registration and auth posture
 
@@ -280,12 +296,12 @@ setupWorkflowRoutes(protected, container)
 
 - Never call `api.Use(auth)` inside a per-resource setup function. `Use` applies to the shared group, so N such calls run the middleware N times on every protected request — full JWT verification and user lookup each time — and silently make earlier-registered routes public.
 - A setup function receives an already-scoped router and only registers paths. It never decides its own auth.
-- Map domain/application errors to consistent HTTP status codes at the handler boundary (quota helpers, not-found string checks, etc.).
+- Map domain/application errors to HTTP status codes in `httperr` only (see Error envelope).
 - **When adding a new handler or a new HTTP method on an existing handler**, add or extend handler HTTP tests in the **same change** (see [HTTP handler tests](#http-handler-tests)). Do not merge handler-only code without the matching test package updates.
 
 ## HTTP handler tests
 
-All handler HTTP tests live under `internal/interfaces/http/handler/test/`, **not** beside production handler files.
+All handler HTTP tests live under `internal/transport/http/handler/test/`, **not** beside production handler files.
 
 **Full guide:** [`docs/handler-tests.md`](../../docs/handler-tests.md) — directory layout, file naming, mocks, scenarios, webhooks, coverage, CI.
 
@@ -302,7 +318,7 @@ Tests are part of the definition of done for any handler change — not a follow
 ### Layout
 
 ```
-internal/interfaces/http/handler/
+internal/transport/http/handler/
   <resource>_handler.go
   <resource>_ports.go          # required for mockable handlers
   test/
@@ -310,7 +326,7 @@ internal/interfaces/http/handler/
       handler_test.go          # and/or split by method/concern
       helpers_test.go          # mocks, mountRoutes, valid*Body()
     quota/                     # cross-cutting handler helpers (e.g. quota mapper)
-internal/interfaces/http/testutil/
+internal/transport/http/testutil/
   http.go                      # NewTestApp, JSONRequest, middleware helpers
   fixtures.go                  # stable TestUserID, TestProjectID, …
 ```
@@ -335,7 +351,7 @@ Add focused tests for branches that are hard to reach via DTO validation only (r
 ### Test style
 
 - **Unit tests at the HTTP boundary**: Fiber `app.Test(req)` with mocked command/query handlers — no real DB, RabbitMQ, or Docker in handler tests.
-- Use `testutil.WithActiveProject`, `WithUserWithoutProject`, `WithLocal` (webhook payloads in `c.Locals`), `JSONRequest`, `MultipartImportRequest`, `DecodeJSON`.
+- Use `testutil.WithActiveProject`, `WithUserWithoutProject`, `JSONRequest`, `MultipartImportRequest`, `DecodeJSON`.
 - Reuse stable UUIDs from `testutil` fixtures; do not duplicate IDs per package.
 - Split large handlers into multiple `_test.go` files by concern (example: `step/create_http_test.go`, `step/create_condition_test.go`).
 - Mocks implement port interfaces in `helpers_test.go` or at the top of the test package.
@@ -350,8 +366,8 @@ Add focused tests for branches that are hard to reach via DTO validation only (r
 - Target **100% statement coverage** on each `*_handler.go` file when adding or changing handlers.
 - Before replicating the test pattern on a new resource, run `go tool cover -func=coverage.out` on the reference handler and fix uncovered branches — a large test count does not guarantee full coverage.
 - **CI floor:** total handler statement coverage must stay ≥ **95%** (enforced by `MIN_COVERAGE` in `.github/workflows/tests.yml`, and by the Codecov `project` status for flag `handler` in `codecov.yml`).
-- **Patch requirement:** Codecov also enforces `patch` at **100%** with a 0% threshold on flag `handler` — every line a PR adds or changes in `internal/interfaces/http/handler/` must be covered. The 95% floor applies to the project total and does not exempt new code.
-- Run: `go test ./internal/interfaces/http/handler/test/... -race -coverpkg=./internal/interfaces/http/handler/...`
+- **Patch requirement:** Codecov also enforces `patch` at **100%** with a 0% threshold on flag `handler` — every line a PR adds or changes in `internal/transport/http/handler/` must be covered. The 95% floor applies to the project total and does not exempt new code.
+- Run: `go test ./internal/transport/http/handler/test/... -race -coverpkg=./internal/transport/http/handler/...`
 - Local shortcuts: `make tests`, `make coverage`, `make coverage-html` (via Docker `api` container).
 
 ### CI
@@ -374,13 +390,13 @@ Add focused tests for branches that are hard to reach via DTO validation only (r
 - Inject concrete `*application/...Handler` types into HTTP handlers — use `*_ports.go` interfaces
 - Skip handler HTTP tests when adding or changing an HTTP endpoint — **including a new handler file or a new method on an existing handler**
 - Call the database, message broker, or external APIs in handler unit tests
-- Return `nil` from validation helpers after writing a `400` response — return `validation.ErrValidationFailed` and rely on `FiberErrorHandler`
+- Write an error response from a handler or a helper — return the error and let `httperr.ErrorHandler` answer
 - Instantiate a local `validator.New()` in a handler — use `validation.Struct` / `validation.BindBody`
 - Return an error envelope keyed on anything other than `message`, or leak `err.Error()` into a `5xx` response
 - Call `Use(auth)` inside a per-resource route setup, or let a route's auth posture depend on registration order
 - Type a `*_ports.go` interface on an infrastructure struct
 - Add a file to the handler package root that is not `<resource>_{handler,ports,helpers,test_exports}.go`
-- Return an ad-hoc pagination envelope from a handler — use `paginate.NewPaginateResponse`
-- Call `PaginateQuery.Normalize()` after invoking the application handler
-- Redeclare a field already provided by the embedded `PaginateQuery`
+- Return an ad-hoc pagination envelope from a handler — use `presenter.NewPage`
+- Call `paginate.Query.Normalize()` after invoking the application handler
+- Redeclare a field already provided by the embedded `presenter.PageQuery`
 - Use `?` placeholders in raw SQL that also contains a Postgres `?` operator — use named parameters

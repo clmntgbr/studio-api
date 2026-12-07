@@ -499,7 +499,7 @@ Le `render.plan` est la seule copie de ce que le worker a reçu : il permet de r
 
 ## Timeline et validation
 
-Le timeline engine est une fonction pure : détections, configuration et overrides en entrée, décisions et segments KEEP en sortie. Il vit dans un package Go sans dépendance (`internal/timeline`) et tourne dans le core.
+Le timeline engine est une fonction pure : détections, configuration et overrides en entrée, décisions et segments KEEP en sortie. Il vit dans un package Go sans dépendance (`internal/domain/timeline/engine`) et tourne dans le core.
 
 ### Trois états de décision
 

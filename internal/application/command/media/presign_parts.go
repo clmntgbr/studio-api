@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"go-api/internal/application/apperr"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 
@@ -34,7 +35,7 @@ func NewPresignPartsHandler(
 
 func (h *PresignPartsHandler) Handle(ctx context.Context, cmd PresignPartsCommand) ([]port.UploadPartURL, error) {
 	if cmd.UploadID == "" || len(cmd.PartNumbers) == 0 {
-		return nil, errors.New("uploadId and partNumbers are required")
+		return nil, apperr.Invalid("uploadId and partNumbers are required")
 	}
 	m, err := RequireOwned(ctx, h.media, cmd.MediaID, cmd.OwnerUserID)
 	if err != nil {

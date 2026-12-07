@@ -7,6 +7,7 @@ import (
 
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/infrastructure/persistence/dbtype"
+	"go-api/internal/infrastructure/persistence/model"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -44,7 +45,7 @@ func (r *mediaWriteRepository) UpdateFromStatuses(ctx context.Context, m *domain
 		statuses[i] = string(s)
 	}
 	res := DBWithContext(ctx, r.db).
-		Model(&MediaFileModel{}).
+		Model(&model.MediaFileModel{}).
 		Where("id = ? AND status IN ?", m.ID, statuses).
 		Select("*").
 		Updates(mediaFileModelFromDomain(m))
@@ -55,7 +56,7 @@ func (r *mediaWriteRepository) UpdateFromStatuses(ctx context.Context, m *domain
 }
 
 func (r *mediaWriteRepository) GetByID(ctx context.Context, id uuid.UUID) (*domainmedia.MediaFile, error) {
-	var model MediaFileModel
+	var model model.MediaFileModel
 	err := DBWithContext(ctx, r.db).First(&model, "id = ?", id).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -67,7 +68,7 @@ func (r *mediaWriteRepository) GetByID(ctx context.Context, id uuid.UUID) (*doma
 }
 
 func (r *mediaWriteRepository) GetByIDForOwner(ctx context.Context, id, ownerUserID uuid.UUID) (*domainmedia.MediaFile, error) {
-	var model MediaFileModel
+	var model model.MediaFileModel
 	err := DBWithContext(ctx, r.db).First(&model, "id = ? AND owner_user_id = ?", id, ownerUserID).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -79,7 +80,7 @@ func (r *mediaWriteRepository) GetByIDForOwner(ctx context.Context, id, ownerUse
 }
 
 func (r *mediaWriteRepository) GetByIDForUpdate(ctx context.Context, id uuid.UUID) (*domainmedia.MediaFile, error) {
-	var model MediaFileModel
+	var model model.MediaFileModel
 	err := DBWithContext(ctx, r.db).
 		Clauses(clause.Locking{Strength: "UPDATE"}).
 		First(&model, "id = ?", id).Error
@@ -106,7 +107,7 @@ func (r *mediaWriteRepository) SaveConfiguration(ctx context.Context, cfg *domai
 }
 
 func (r *mediaWriteRepository) GetConfiguration(ctx context.Context, mediaFileID uuid.UUID) (*domainmedia.Configuration, error) {
-	var model MediaConfigurationModel
+	var model model.MediaConfigurationModel
 	err := DBWithContext(ctx, r.db).First(&model, "media_file_id = ?", mediaFileID).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -122,7 +123,7 @@ func (r *mediaWriteRepository) UpdateConfiguration(ctx context.Context, cfg *dom
 }
 
 func (r *mediaWriteRepository) GetAssetByKind(ctx context.Context, mediaFileID uuid.UUID, kind string) (*domainmedia.Asset, error) {
-	var model MediaAssetModel
+	var model model.MediaAssetModel
 	err := DBWithContext(ctx, r.db).First(&model, "media_file_id = ? AND kind = ?", mediaFileID, kind).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -147,7 +148,7 @@ func (r *mediaWriteRepository) UpdateStep(ctx context.Context, step *domainmedia
 }
 
 func (r *mediaWriteRepository) GetStep(ctx context.Context, mediaFileID uuid.UUID, kind domainmedia.StepKind) (*domainmedia.ProcessingStep, error) {
-	var model ProcessingStepModel
+	var model model.ProcessingStepModel
 	err := DBWithContext(ctx, r.db).First(&model, "media_file_id = ? AND kind = ?", mediaFileID, string(kind)).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -162,8 +163,8 @@ func (r *mediaWriteRepository) SaveStepRun(ctx context.Context, run *domainmedia
 	return DBWithContext(ctx, r.db).Create(processingStepRunModelFromDomain(run)).Error
 }
 
-func processingStepRunModelFromDomain(r *domainmedia.ProcessingStepRun) *ProcessingStepRunModel {
-	return &ProcessingStepRunModel{
+func processingStepRunModelFromDomain(r *domainmedia.ProcessingStepRun) *model.ProcessingStepRunModel {
+	return &model.ProcessingStepRunModel{
 		ID:           r.ID,
 		MediaFileID:  r.MediaFileID,
 		Kind:         string(r.Kind),
@@ -177,7 +178,7 @@ func processingStepRunModelFromDomain(r *domainmedia.ProcessingStepRun) *Process
 	}
 }
 
-func processingStepDomainFromModel(s *ProcessingStepModel) *domainmedia.ProcessingStep {
+func processingStepDomainFromModel(s *model.ProcessingStepModel) *domainmedia.ProcessingStep {
 	return &domainmedia.ProcessingStep{
 		ID:           s.ID,
 		MediaFileID:  s.MediaFileID,
@@ -195,11 +196,11 @@ func processingStepDomainFromModel(s *ProcessingStepModel) *domainmedia.Processi
 }
 
 func (r *mediaWriteRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	return DBWithContext(ctx, r.db).Delete(&MediaFileModel{}, id).Error
+	return DBWithContext(ctx, r.db).Delete(&model.MediaFileModel{}, id).Error
 }
 
-func mediaFileModelFromDomain(m *domainmedia.MediaFile) *MediaFileModel {
-	return &MediaFileModel{
+func mediaFileModelFromDomain(m *domainmedia.MediaFile) *model.MediaFileModel {
+	return &model.MediaFileModel{
 		ID:               m.ID,
 		OwnerUserID:      m.OwnerUserID,
 		Position:         m.Position,
@@ -223,7 +224,7 @@ func mediaFileModelFromDomain(m *domainmedia.MediaFile) *MediaFileModel {
 	}
 }
 
-func mediaFileDomainFromModel(m *MediaFileModel) *domainmedia.MediaFile {
+func mediaFileDomainFromModel(m *model.MediaFileModel) *domainmedia.MediaFile {
 	return &domainmedia.MediaFile{
 		ID:               m.ID,
 		OwnerUserID:      m.OwnerUserID,
@@ -248,12 +249,12 @@ func mediaFileDomainFromModel(m *MediaFileModel) *domainmedia.MediaFile {
 	}
 }
 
-func mediaAssetModelFromDomain(a *domainmedia.Asset) *MediaAssetModel {
+func mediaAssetModelFromDomain(a *domainmedia.Asset) *model.MediaAssetModel {
 	meta := a.Meta
 	if len(meta) == 0 {
 		meta = json.RawMessage(`{}`)
 	}
-	return &MediaAssetModel{
+	return &model.MediaAssetModel{
 		ID:          a.ID,
 		MediaFileID: a.MediaFileID,
 		Kind:        a.Kind,
@@ -264,12 +265,12 @@ func mediaAssetModelFromDomain(a *domainmedia.Asset) *MediaAssetModel {
 	}
 }
 
-func mediaConfigurationModelFromDomain(c *domainmedia.Configuration) *MediaConfigurationModel {
+func mediaConfigurationModelFromDomain(c *domainmedia.Configuration) *model.MediaConfigurationModel {
 	settings := c.Settings
 	if len(settings) == 0 {
 		settings = json.RawMessage(`{}`)
 	}
-	return &MediaConfigurationModel{
+	return &model.MediaConfigurationModel{
 		MediaFileID:          c.MediaFileID,
 		SilenceEnabled:       c.SilenceEnabled,
 		ThresholdMode:        c.ThresholdMode,
@@ -297,7 +298,7 @@ func mediaConfigurationModelFromDomain(c *domainmedia.Configuration) *MediaConfi
 	}
 }
 
-func mediaConfigurationDomainFromModel(c *MediaConfigurationModel) *domainmedia.Configuration {
+func mediaConfigurationDomainFromModel(c *model.MediaConfigurationModel) *domainmedia.Configuration {
 	settings := json.RawMessage(c.Settings)
 	if len(settings) == 0 {
 		settings = json.RawMessage(`{}`)
@@ -330,7 +331,7 @@ func mediaConfigurationDomainFromModel(c *MediaConfigurationModel) *domainmedia.
 	}
 }
 
-func mediaAssetDomainFromModel(a *MediaAssetModel) *domainmedia.Asset {
+func mediaAssetDomainFromModel(a *model.MediaAssetModel) *domainmedia.Asset {
 	meta := json.RawMessage(a.Meta)
 	if len(meta) == 0 {
 		meta = json.RawMessage(`{}`)
@@ -346,8 +347,8 @@ func mediaAssetDomainFromModel(a *MediaAssetModel) *domainmedia.Asset {
 	}
 }
 
-func processingStepModelFromDomain(s *domainmedia.ProcessingStep) *ProcessingStepModel {
-	return &ProcessingStepModel{
+func processingStepModelFromDomain(s *domainmedia.ProcessingStep) *model.ProcessingStepModel {
+	return &model.ProcessingStepModel{
 		ID:           s.ID,
 		MediaFileID:  s.MediaFileID,
 		Kind:         string(s.Kind),

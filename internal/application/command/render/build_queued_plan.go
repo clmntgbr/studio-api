@@ -7,22 +7,23 @@ import (
 	"fmt"
 	"os"
 
-	querytimeline "go-api/internal/application/query/timeline"
+	"go-api/internal/application/apperr"
+	timelinequery "go-api/internal/application/query/timeline"
 	domainclip "go-api/internal/domain/clip"
 	domainmedia "go-api/internal/domain/media"
-	domainpreset "go-api/internal/domain/outputpreset"
+	domainoutputpreset "go-api/internal/domain/outputpreset"
 	"go-api/internal/domain/port"
 	domainrender "go-api/internal/domain/render"
 	"go-api/internal/domain/render/renderplan"
 	domaintimeline "go-api/internal/domain/timeline"
-	eng "go-api/internal/domain/timeline/engine"
+	"go-api/internal/domain/timeline/engine"
 
 	"github.com/google/uuid"
 )
 
 type queuedPlanDeps struct {
 	timelines    domaintimeline.ReadRepository
-	presets      domainpreset.ReadRepository
+	presets      domainoutputpreset.ReadRepository
 	media        domainmedia.WriteRepository
 	clips        domainclip.ReadRepository
 	ass          assBuilder
@@ -33,7 +34,7 @@ type queuedPlanDeps struct {
 // QueuedPlanDeps wires dependencies for building a queued render plan (create + kickoff).
 func QueuedPlanDeps(
 	timelines domaintimeline.ReadRepository,
-	presets domainpreset.ReadRepository,
+	presets domainoutputpreset.ReadRepository,
 	media domainmedia.WriteRepository,
 	clips domainclip.ReadRepository,
 	ass assBuilder,
@@ -70,7 +71,7 @@ func buildQueuedPlan(ctx context.Context, d queuedPlanDeps, req queuedPlanReques
 		return nil, err
 	}
 	if len(segments) == 0 {
-		return nil, errors.New("timeline has no segments")
+		return nil, apperr.NotFound("timeline has no segments")
 	}
 
 	preset, err := d.presets.FindByID(ctx, req.PresetID)
@@ -78,7 +79,7 @@ func buildQueuedPlan(ctx context.Context, d queuedPlanDeps, req queuedPlanReques
 		return nil, err
 	}
 	if preset == nil {
-		return nil, errors.New("output preset not found")
+		return nil, apperr.NotFound("output preset not found")
 	}
 
 	var clip *domainclip.Clip
@@ -97,9 +98,9 @@ func buildQueuedPlan(ctx context.Context, d queuedPlanDeps, req queuedPlanReques
 
 	workSegs := segments
 	if clip != nil {
-		window := eng.ContinuousClip(clip.MediaFileID, clip.SourceStartMs, clip.SourceEndMs)
+		window := engine.ContinuousClip(clip.MediaFileID, clip.SourceStartMs, clip.SourceEndMs)
 		if len(window) == 0 {
-			return nil, errors.New("clip has no overlapping timeline segments")
+			return nil, apperr.NotFound("clip has no overlapping timeline segments")
 		}
 		workSegs = make([]domaintimeline.Segment, 0, len(window))
 		for _, s := range window {
@@ -121,7 +122,7 @@ func buildQueuedPlan(ctx context.Context, d queuedPlanDeps, req queuedPlanReques
 			return nil, err
 		}
 		if m == nil || m.StorageKey == nil || *m.StorageKey == "" {
-			return nil, errors.New("media source not ready")
+			return nil, apperr.NotFound("media source not ready")
 		}
 		planSegs = append(planSegs, renderplan.Segment{
 			MediaKey:   *m.StorageKey,
@@ -206,7 +207,7 @@ func buildQueuedPlan(ctx context.Context, d queuedPlanDeps, req queuedPlanReques
 		if d.ass == nil || d.storage == nil {
 			return nil, errors.New("subtitle burn-in is not configured")
 		}
-		q := querytimeline.GetSubtitlesQuery{
+		q := timelinequery.GetSubtitlesQuery{
 			MediaID:  req.MediaID,
 			StyleID:  req.SubtitleStyleID, // nil → DefaultStyle
 			Format:   "ass",
@@ -226,7 +227,7 @@ func buildQueuedPlan(ctx context.Context, d queuedPlanDeps, req queuedPlanReques
 		}
 		assKey := fmt.Sprintf("media/%s/renders/%s/subs.ass", req.MediaID.String(), req.RenderID.String())
 		if err := d.storage.PutObject(ctx, d.renderBucket, assKey, []byte(body), contentType); err != nil {
-			return nil, errors.New("failed to upload subtitle track")
+			return nil, fmt.Errorf("upload subtitle track: %w", err)
 		}
 		plan.Subtitles = &renderplan.Subtitles{
 			ASSKey:   assKey,

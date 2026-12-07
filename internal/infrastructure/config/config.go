@@ -2,6 +2,7 @@ package config
 
 import (
 	"log"
+	"log/slog"
 	"os"
 	"strconv"
 	"strings"
@@ -62,7 +63,7 @@ func Load() *Config {
 	// empty string for a key; godotenv.Load() would not override it, so a
 	// later edit to the mounted .env would be ignored until recreate.
 	if err := loadDotEnvFillEmpty(); err != nil {
-		log.Println("no .env file found, using environment variables")
+		slog.Info("no .env file found, using environment variables")
 	}
 
 	return &Config{

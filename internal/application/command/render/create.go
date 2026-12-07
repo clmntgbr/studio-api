@@ -4,20 +4,22 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
+	"go-api/internal/application/apperr"
 	mediacmd "go-api/internal/application/command/media"
-	querytimeline "go-api/internal/application/query/timeline"
+	timelinequery "go-api/internal/application/query/timeline"
 	domainclip "go-api/internal/domain/clip"
 	domainmedia "go-api/internal/domain/media"
-	domainpreset "go-api/internal/domain/outputpreset"
+	domainoutputpreset "go-api/internal/domain/outputpreset"
 	"go-api/internal/domain/port"
 	domainrender "go-api/internal/domain/render"
 	"go-api/internal/domain/render/mastersplit"
 	"go-api/internal/domain/render/renderplan"
 	domaintimeline "go-api/internal/domain/timeline"
-	eng "go-api/internal/domain/timeline/engine"
+	"go-api/internal/domain/timeline/engine"
 
 	"github.com/google/uuid"
 )
@@ -38,13 +40,13 @@ type CreateCommand struct {
 }
 
 type assBuilder interface {
-	Handle(ctx context.Context, q querytimeline.GetSubtitlesQuery) (string, string, error)
+	Handle(ctx context.Context, q timelinequery.GetSubtitlesQuery) (string, string, error)
 }
 
 type CreateHandler struct {
 	renders      domainrender.WriteRepository
 	timelines    domaintimeline.ReadRepository
-	presets      domainpreset.ReadRepository
+	presets      domainoutputpreset.ReadRepository
 	media        domainmedia.WriteRepository
 	clips        domainclip.ReadRepository
 	jobs         port.JobPublisher
@@ -57,7 +59,7 @@ type CreateHandler struct {
 func NewCreateHandler(
 	renders domainrender.WriteRepository,
 	timelines domaintimeline.ReadRepository,
-	presets domainpreset.ReadRepository,
+	presets domainoutputpreset.ReadRepository,
 	media domainmedia.WriteRepository,
 	clips domainclip.ReadRepository,
 	jobs port.JobPublisher,
@@ -92,12 +94,12 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 	switch kind {
 	case domainrender.KindMaster, domainrender.KindClip, domainrender.KindCustom:
 	case domainrender.KindAudio:
-		return nil, errors.New("kind must be master, clip or custom (audio not supported yet)")
+		return nil, apperr.Invalid("kind must be master, clip or custom (audio not supported yet)")
 	default:
-		return nil, errors.New("kind must be master, clip, audio or custom")
+		return nil, apperr.Invalid("kind must be master, clip, audio or custom")
 	}
 	if kind == domainrender.KindClip && cmd.ClipID == nil {
-		return nil, errors.New("clipId is required for kind clip")
+		return nil, apperr.Invalid("clipId is required for kind clip")
 	}
 
 	batchID := cmd.BatchID
@@ -107,7 +109,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 		now := time.Now().UTC()
 		batch.StartedAt = &now
 		if err := h.renders.SaveBatch(ctx, batch); err != nil {
-			return nil, errors.New("failed to create render batch")
+			return nil, fmt.Errorf("create render batch: %w", err)
 		}
 		batchID = batch.ID
 	}
@@ -132,7 +134,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 		return nil, err
 	}
 	if len(segments) == 0 {
-		return nil, errors.New("timeline has no segments")
+		return nil, apperr.NotFound("timeline has no segments")
 	}
 
 	preset, err := h.presets.FindByID(ctx, cmd.PresetID)
@@ -140,7 +142,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 		return nil, err
 	}
 	if preset == nil {
-		return nil, errors.New("output preset not found")
+		return nil, apperr.NotFound("output preset not found")
 	}
 
 	var clip *domainclip.Clip
@@ -167,7 +169,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 		if kind == domainrender.KindMaster {
 			masterSplit = strings.TrimSpace(cfg.MasterSplit)
 			if _, err := mastersplit.Parse(masterSplit); err != nil {
-				return nil, err
+				return nil, apperr.Wrap(apperr.KindInvalid, err.Error(), err)
 			}
 		}
 	}
@@ -193,15 +195,15 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 		// fingerprint is varchar(64); keep superseded marker short and unique.
 		existing.Fingerprint = "s-" + existing.ID.String()
 		if err := h.renders.Update(ctx, existing); err != nil {
-			return nil, errors.New("failed to supersede previous render")
+			return nil, fmt.Errorf("supersede previous render: %w", err)
 		}
 	}
 
 	workSegs := segments
 	if clip != nil {
-		window := eng.ContinuousClip(clip.MediaFileID, clip.SourceStartMs, clip.SourceEndMs)
+		window := engine.ContinuousClip(clip.MediaFileID, clip.SourceStartMs, clip.SourceEndMs)
 		if len(window) == 0 {
-			return nil, errors.New("clip has no overlapping timeline segments")
+			return nil, apperr.NotFound("clip has no overlapping timeline segments")
 		}
 		workSegs = make([]domaintimeline.Segment, 0, len(window))
 		for _, s := range window {
@@ -222,7 +224,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 			return nil, err
 		}
 		if m == nil || m.StorageKey == nil || *m.StorageKey == "" {
-			return nil, errors.New("media source not ready")
+			return nil, apperr.NotFound("media source not ready")
 		}
 		if cropPathKey == nil && (preset.CropMode == "face_track" || preset.CropMode == "speaker_track") {
 			if asset, err := h.media.GetAssetByKind(ctx, m.ID, domainmedia.AssetKindCropPath); err == nil && asset != nil && asset.StorageKey != "" {
@@ -240,7 +242,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 			return nil, err
 		}
 		if proxyAsset == nil || proxyAsset.StorageKey == "" {
-			return nil, errors.New("proxy not ready for reframe")
+			return nil, apperr.NotFound("proxy not ready for reframe")
 		}
 
 		renderID := uuid.New()
@@ -262,7 +264,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 		r.Status = domainrender.StatusPending
 
 		if err := h.renders.Save(ctx, r); err != nil {
-			return nil, errors.New("failed to create render")
+			return nil, fmt.Errorf("create render: %w", err)
 		}
 		if err := mediacmd.MarkMediaRendering(ctx, h.clock, h.media, cmd.MediaID); err != nil {
 			return nil, err
@@ -293,7 +295,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 			r.ErrorMessage = &msg
 			_ = h.renders.Update(ctx, r)
 			_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.clock, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
-			return nil, errors.New("failed to enqueue reframe")
+			return nil, fmt.Errorf("enqueue reframe: %w", err)
 		}
 		return r, nil
 	}
@@ -334,7 +336,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 	_ = now
 
 	if err := h.renders.Save(ctx, r); err != nil {
-		return nil, errors.New("failed to create render")
+		return nil, fmt.Errorf("create render: %w", err)
 	}
 	if err := mediacmd.MarkMediaRendering(ctx, h.clock, h.media, cmd.MediaID); err != nil {
 		return nil, err
@@ -358,7 +360,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 		_ = h.renders.Update(ctx, r)
 		_ = mediacmd.FailStep(ctx, h.clock, h.media, cmd.MediaID, domainmedia.StepRender, time.Now().UTC(), msg)
 		_ = mediacmd.ReturnMediaToReadyIfIdle(ctx, h.clock, h.media, h.renders.HasInFlightByMedia, cmd.MediaID)
-		return nil, errors.New("failed to enqueue render")
+		return nil, fmt.Errorf("enqueue render: %w", err)
 	}
 	return r, nil
 }

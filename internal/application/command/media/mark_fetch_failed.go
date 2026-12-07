@@ -3,6 +3,7 @@ package media
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	domainmedia "go-api/internal/domain/media"
@@ -42,10 +43,12 @@ func (h *MarkFetchFailedHandler) Handle(ctx context.Context, cmd MarkFetchFailed
 	if m.Status == domainmedia.StatusFailed || m.Status == domainmedia.StatusReady || m.Status == domainmedia.StatusProcessing {
 		return nil
 	}
-	m.MarkFailed(h.clock)
+	if err := m.MarkFailed(h.clock); err != nil {
+		return err
+	}
 	m.UpdatedAt = now
 	if err := h.media.Update(ctx, m); err != nil {
-		return errors.New("failed to mark fetch failed")
+		return fmt.Errorf("mark fetch failed: %w", err)
 	}
 	return nil
 }

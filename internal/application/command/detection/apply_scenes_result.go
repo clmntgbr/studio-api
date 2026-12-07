@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	mediacmd "go-api/internal/application/command/media"
@@ -139,7 +140,7 @@ func (h *ApplyScenesResultHandler) Handle(ctx context.Context, cmd ApplyScenesRe
 		return h.outbox.StoreEvents(txCtx, m.PullEvents())
 	})
 	if err != nil {
-		return errors.New("failed to apply scenes result")
+		return fmt.Errorf("apply scenes result: %w", err)
 	}
 	return nil
 }

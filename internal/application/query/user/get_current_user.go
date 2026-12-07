@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	domainuser "go-api/internal/domain/user"
 
@@ -24,7 +25,7 @@ func NewGetUserByIDHandler(readRepo domainuser.UserReadRepository) *GetUserByIDH
 func (h *GetUserByIDHandler) Handle(ctx context.Context, q GetUserByIDQuery) (*domainuser.UserView, error) {
 	view, err := h.readRepo.FindByID(ctx, q.ID)
 	if err != nil {
-		return nil, errors.New("failed to get user")
+		return nil, fmt.Errorf("get user: %w", err)
 	}
 	if view == nil {
 		return nil, errors.New("user not found")

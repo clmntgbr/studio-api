@@ -2,7 +2,7 @@ package user
 
 import (
 	"context"
-	"errors"
+	"fmt"
 
 	"go-api/internal/domain/port"
 	domainuser "go-api/internal/domain/user"
@@ -26,7 +26,7 @@ func (h *DeleteUserByExternalIDHandler) Handle(ctx context.Context, externalID s
 	return h.repo.WithTransaction(ctx, func(txCtx context.Context) error {
 		user, err := h.repo.GetByClerkID(txCtx, externalID)
 		if err != nil {
-			return errors.New("failed to get user by external ID")
+			return fmt.Errorf("get user by external ID: %w", err)
 		}
 		if user == nil {
 			return nil
@@ -36,7 +36,7 @@ func (h *DeleteUserByExternalIDHandler) Handle(ctx context.Context, externalID s
 		events := user.PullEvents()
 
 		if err := h.repo.Delete(txCtx, user.ID); err != nil {
-			return errors.New("failed to delete user by external ID")
+			return fmt.Errorf("delete user by external ID: %w", err)
 		}
 
 		return h.outbox.StoreEvents(txCtx, events)

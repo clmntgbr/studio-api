@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	cmdtimeline "go-api/internal/application/command/timeline"
+	timelinecmd "go-api/internal/application/command/timeline"
 	"go-api/internal/application/messaging"
 	"go-api/internal/application/realtime"
 	domainmedia "go-api/internal/domain/media"
@@ -14,12 +14,12 @@ import (
 )
 
 type RebuildTimelineHandler struct {
-	rebuild   *cmdtimeline.RebuildHandler
+	rebuild   *timelinecmd.RebuildHandler
 	publisher *realtime.Publisher
 }
 
 func NewRebuildTimelineHandler(
-	rebuild *cmdtimeline.RebuildHandler,
+	rebuild *timelinecmd.RebuildHandler,
 	transport port.RealtimePublisher,
 ) *RebuildTimelineHandler {
 	return &RebuildTimelineHandler{
@@ -37,7 +37,7 @@ func (h *RebuildTimelineHandler) OnDetectionsUpdated(ctx context.Context, payloa
 	if err != nil {
 		return messaging.NonRetryable(err)
 	}
-	tl, _, err := h.rebuild.Handle(ctx, cmdtimeline.RebuildCommand{
+	tl, _, err := h.rebuild.Handle(ctx, timelinecmd.RebuildCommand{
 		MediaID: mediaID,
 	})
 	if err != nil {

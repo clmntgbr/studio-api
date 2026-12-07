@@ -2,7 +2,7 @@ package user
 
 import (
 	"context"
-	"errors"
+	"fmt"
 
 	domainuser "go-api/internal/domain/user"
 )
@@ -19,7 +19,7 @@ func NewGetUserByExternalIDHandler(repo domainuser.UserWriteRepository) *GetUser
 func (h *GetUserByExternalIDHandler) Handle(ctx context.Context, externalID string) (*domainuser.User, error) {
 	u, err := h.repo.GetByClerkID(ctx, externalID)
 	if err != nil {
-		return nil, errors.New("failed to get user by external ID")
+		return nil, fmt.Errorf("get user by external ID: %w", err)
 	}
 	return u, nil
 }

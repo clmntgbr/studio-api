@@ -1,0 +1,80 @@
+package testutil
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"testing"
+
+	domainuser "go-api/internal/domain/user"
+	"go-api/internal/transport/http/httpctx"
+	"go-api/internal/transport/http/httperr"
+	"go-api/internal/transport/http/validation"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
+)
+
+// WithLocal injects an arbitrary value into Fiber locals (webhook payloads, etc.).
+func NewTestApp() *fiber.App {
+	return fiber.New(fiber.Config{
+		ErrorHandler:    httperr.ErrorHandler,
+		StructValidator: validation.StructValidator{},
+	})
+}
+
+// WithActiveProject injects the test user into the request context (legacy name).
+func WithActiveProject(userID, _ uuid.UUID) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		httpctx.SetUser(c, domainuser.User{ID: userID})
+		return c.Next()
+	}
+}
+
+// WithUserWithoutProject injects a user without an active project.
+func WithUserWithoutProject(userID uuid.UUID) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		httpctx.SetUser(c, domainuser.User{ID: userID})
+		return c.Next()
+	}
+}
+
+func JSONRequest(method, path string, body any) (*http.Request, error) {
+	var reader io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		reader = bytes.NewReader(encoded)
+	}
+
+	req, err := http.NewRequest(method, path, reader)
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return req, nil
+}
+
+func DecodeJSON(t *testing.T, resp *http.Response, dst any) {
+	t.Helper()
+	defer resp.Body.Close()
+	if err := json.NewDecoder(resp.Body).Decode(dst); err != nil {
+		t.Fatalf("decode json: %v", err)
+	}
+}
+
+func DecodeJSONMap(t *testing.T, resp *http.Response) map[string]any {
+	t.Helper()
+	var out map[string]any
+	DecodeJSON(t, resp, &out)
+	return out
+}
+
+func IntPtr(v int) *int          { return &v }
+func BoolPtr(v bool) *bool       { return &v }
+func StringPtr(v string) *string { return &v }

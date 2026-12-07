@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"go-api/internal/infrastructure/config"
-
 	"github.com/MicahParks/keyfunc/v2"
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -15,8 +13,10 @@ type JWKSProvider struct {
 	issuer string
 }
 
-func NewJWKSProvider(cfg *config.Config) (*JWKSProvider, error) {
-	jwksURL := fmt.Sprintf("%s/.well-known/jwks.json", cfg.ClerkFrontendAPI)
+// NewJWKSProvider verifies tokens issued by the Clerk frontend API
+// (e.g. https://clerk.example.com).
+func NewJWKSProvider(frontendAPI string) (*JWKSProvider, error) {
+	jwksURL := fmt.Sprintf("%s/.well-known/jwks.json", frontendAPI)
 
 	jwks, err := keyfunc.Get(jwksURL, keyfunc.Options{
 		RefreshInterval: time.Hour,
@@ -27,7 +27,7 @@ func NewJWKSProvider(cfg *config.Config) (*JWKSProvider, error) {
 
 	return &JWKSProvider{
 		jwks:   jwks,
-		issuer: cfg.ClerkFrontendAPI,
+		issuer: frontendAPI,
 	}, nil
 }
 

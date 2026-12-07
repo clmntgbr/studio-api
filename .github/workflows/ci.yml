@@ -85,21 +85,21 @@ jobs:
 
       - name: Run handler tests with coverage
         run: |
-          go test ./internal/interfaces/http/handler/test/... \
+          go test ./internal/transport/http/handler/test/... \
             -count=1 \
             -race \
             -timeout=5m \
             -coverprofile=coverage.txt \
             -covermode=atomic \
-            -coverpkg=./internal/interfaces/http/handler/...
+            -coverpkg=./internal/transport/http/handler/...
 
       - name: Add coverage to job summary
         run: |
           {
             echo '## Handler coverage'
             echo ''
-            echo 'Packages under test: `internal/interfaces/http/handler/test/...`'
-            echo 'Coverage scope: `internal/interfaces/http/handler/...`'
+            echo 'Packages under test: `internal/transport/http/handler/test/...`'
+            echo 'Coverage scope: `internal/transport/http/handler/...`'
             echo ''
             echo '### Total'
             echo '```'

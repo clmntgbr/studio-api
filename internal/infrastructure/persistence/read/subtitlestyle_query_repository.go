@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	domainstyle "go-api/internal/domain/subtitlestyle"
+	domainsubtitlestyle "go-api/internal/domain/subtitlestyle"
 	"go-api/internal/infrastructure/persistence/dbtype"
 
 	"github.com/google/uuid"
@@ -17,7 +17,7 @@ type subtitleStyleReadRepository struct {
 	db *gorm.DB
 }
 
-func NewSubtitleStyleReadRepository(db *gorm.DB) domainstyle.ReadRepository {
+func NewSubtitleStyleReadRepository(db *gorm.DB) domainsubtitlestyle.ReadRepository {
 	return &subtitleStyleReadRepository{db: db}
 }
 
@@ -38,7 +38,7 @@ type subtitleStyleScan struct {
 	CreatedAt      time.Time    `gorm:"column:created_at"`
 }
 
-func (r *subtitleStyleReadRepository) FindByID(ctx context.Context, id, ownerUserID uuid.UUID) (*domainstyle.Style, error) {
+func (r *subtitleStyleReadRepository) FindByID(ctx context.Context, id, ownerUserID uuid.UUID) (*domainsubtitlestyle.Style, error) {
 	var row subtitleStyleScan
 	err := r.db.WithContext(ctx).Table("subtitle_style").Where("id = ? AND owner_user_id = ?", id, ownerUserID).Take(&row).Error
 	if err != nil {
@@ -51,20 +51,20 @@ func (r *subtitleStyleReadRepository) FindByID(ctx context.Context, id, ownerUse
 	return &s, nil
 }
 
-func (r *subtitleStyleReadRepository) List(ctx context.Context, ownerUserID uuid.UUID) ([]domainstyle.Style, error) {
+func (r *subtitleStyleReadRepository) List(ctx context.Context, ownerUserID uuid.UUID) ([]domainsubtitlestyle.Style, error) {
 	q := r.db.WithContext(ctx).Table("subtitle_style").Where("owner_user_id = ?", ownerUserID).Order("created_at ASC")
 	var rows []subtitleStyleScan
 	if err := q.Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	out := make([]domainstyle.Style, 0, len(rows))
+	out := make([]domainsubtitlestyle.Style, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, styleFromScan(row))
 	}
 	return out, nil
 }
 
-func styleFromScan(row subtitleStyleScan) domainstyle.Style {
+func styleFromScan(row subtitleStyleScan) domainsubtitlestyle.Style {
 	settings := json.RawMessage(row.Settings)
 	if len(settings) == 0 {
 		settings = json.RawMessage(`{}`)
@@ -74,7 +74,7 @@ func styleFromScan(row subtitleStyleScan) domainstyle.Style {
 		v := int(*row.WordsPerLine)
 		wordsPerLine = &v
 	}
-	return domainstyle.Style{
+	return domainsubtitlestyle.Style{
 		ID:             row.ID,
 		OwnerUserID:    row.OwnerUserID,
 		Name:           row.Name,

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	domainpreset "go-api/internal/domain/outputpreset"
+	domainoutputpreset "go-api/internal/domain/outputpreset"
 	"go-api/internal/infrastructure/persistence/dbtype"
 
 	"github.com/google/uuid"
@@ -16,7 +16,7 @@ type outputPresetReadRepository struct {
 	db *gorm.DB
 }
 
-func NewOutputPresetReadRepository(db *gorm.DB) domainpreset.ReadRepository {
+func NewOutputPresetReadRepository(db *gorm.DB) domainoutputpreset.ReadRepository {
 	return &outputPresetReadRepository{db: db}
 }
 
@@ -36,7 +36,7 @@ type outputPresetScan struct {
 	Settings     dbtype.JSONB `gorm:"column:settings"`
 }
 
-func (r *outputPresetReadRepository) FindByID(ctx context.Context, id uuid.UUID) (*domainpreset.Preset, error) {
+func (r *outputPresetReadRepository) FindByID(ctx context.Context, id uuid.UUID) (*domainoutputpreset.Preset, error) {
 	var row outputPresetScan
 	err := r.db.WithContext(ctx).Table("output_preset").Where("id = ?", id).Take(&row).Error
 	if err != nil {
@@ -49,24 +49,24 @@ func (r *outputPresetReadRepository) FindByID(ctx context.Context, id uuid.UUID)
 	return &p, nil
 }
 
-func (r *outputPresetReadRepository) List(ctx context.Context) ([]domainpreset.Preset, error) {
+func (r *outputPresetReadRepository) List(ctx context.Context) ([]domainoutputpreset.Preset, error) {
 	var rows []outputPresetScan
 	if err := r.db.WithContext(ctx).Table("output_preset").Order("name ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	out := make([]domainpreset.Preset, 0, len(rows))
+	out := make([]domainoutputpreset.Preset, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, presetFromScan(row))
 	}
 	return out, nil
 }
 
-func presetFromScan(row outputPresetScan) domainpreset.Preset {
+func presetFromScan(row outputPresetScan) domainoutputpreset.Preset {
 	settings := json.RawMessage(row.Settings)
 	if len(settings) == 0 {
 		settings = json.RawMessage(`{}`)
 	}
-	return domainpreset.Preset{
+	return domainoutputpreset.Preset{
 		ID:           row.ID,
 		Name:         row.Name,
 		Width:        row.Width,

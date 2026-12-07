@@ -48,7 +48,7 @@ Requires authentication.
 
 | Layer | Location |
 |-------|----------|
-| HTTP | `internal/interfaces/http/handler/realtime_handler.go` |
+| HTTP | `internal/transport/http/handler/realtime_handler.go` |
 | Ports | `internal/domain/port/realtime.go` |
 | Helpers | `internal/application/realtime/` |
 | Adapter | `internal/infrastructure/centrifugo/` |

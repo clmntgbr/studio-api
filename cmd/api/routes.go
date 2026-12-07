@@ -40,6 +40,7 @@ func setupAPIRoutes(app *fiber.App, container *di.Container) {
 	setupOutputPresetRoutes(protected, container)
 	setupRenderRoutes(protected, container)
 	setupClipRoutes(protected, container)
+	setupLLMArtifactRoutes(protected, container)
 }
 
 func setupRealtimeRoutes(api fiber.Router, container *di.Container) {
@@ -122,5 +123,8 @@ func setupClipRoutes(api fiber.Router, container *di.Container) {
 	api.Post("/media/:id/clips/analyze", container.ClipHandler.Analyze)
 	api.Patch("/clips/:id", container.ClipHandler.Update)
 	api.Post("/clips/:id/render", container.ClipHandler.Render)
-	api.Get("/media/:id/llm-artifacts", container.ClipHandler.ListArtifactsByMedia)
+}
+
+func setupLLMArtifactRoutes(api fiber.Router, container *di.Container) {
+	api.Get("/media/:id/llm-artifacts", container.LLMArtifactHandler.ListByMedia)
 }

@@ -77,21 +77,26 @@ fetch-sample:
 lint:
 	$(COMPOSE_DEV) exec api golangci-lint run --fix
 
+# Same version as .github/workflows/ci.yml (no Docker needed).
+GOLANGCI_LINT_VERSION ?= v2.15.0
+lint-local:
+	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./...
+
 # ============================================
 # Tests (handler HTTP, via api container)
 # ============================================
 
 tests:
-	$(COMPOSE_DEV) exec api go test ./internal/interfaces/http/handler/test/... -v -count=1
+	$(COMPOSE_DEV) exec api go test ./internal/transport/http/handler/test/... -v -count=1
 
 coverage:
-	$(COMPOSE_DEV) exec api go test -coverprofile=coverage.out ./internal/interfaces/http/handler/test/... -coverpkg=./internal/interfaces/http/handler/...
+	$(COMPOSE_DEV) exec api go test -coverprofile=coverage.out ./internal/transport/http/handler/test/... -coverpkg=./internal/transport/http/handler/...
 
 coverage-html: coverage
 	$(COMPOSE_DEV) exec api go tool cover -html=coverage.out -o coverage.html
 
 unit-tests:
-	$(COMPOSE_DEV) exec api go test ./internal/domain/... ./internal/application/... ./internal/infrastructure/... ./internal/pipeline/... ./internal/studio/... ./internal/worker/... ./internal/fetch/... ./internal/media/... ./internal/silence/... ./internal/transcribe/... ./internal/textdetect/... ./internal/llm/... ./internal/renderworker/... ./cmd/... -race -count=1
+	$(COMPOSE_DEV) exec api go test ./internal/domain/... ./internal/application/... ./internal/infrastructure/... ./internal/studio/... ./internal/worker/... ./internal/fixtures/... ./cmd/... -race -count=1
 
 # ============================================
 # CLI Commands (via Docker)

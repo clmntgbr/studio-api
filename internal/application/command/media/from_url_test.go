@@ -33,7 +33,7 @@ func TestFromURLHandler_RejectsInvalidURL(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Repositories and publishers are nil: a rejected URL must return before touching them.
-			h := NewFromURLHandler(nil, nil, nil, tt.validator, nil)
+			h := NewFromURLHandler(nil, nil, nil, nil, tt.validator, nil)
 			m, err := h.Handle(context.Background(), FromURLCommand{OwnerUserID: uuid.New(), URL: tt.url})
 			if m != nil {
 				t.Fatalf("media = %+v, want nil", m)

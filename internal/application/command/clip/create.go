@@ -2,8 +2,9 @@ package clip
 
 import (
 	"context"
-	"errors"
+	"fmt"
 
+	"go-api/internal/application/apperr"
 	mediacmd "go-api/internal/application/command/media"
 	domainclip "go-api/internal/domain/clip"
 	domainmedia "go-api/internal/domain/media"
@@ -32,7 +33,7 @@ func NewCreateHandler(clips domainclip.WriteRepository, media domainmedia.WriteR
 
 func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainclip.Clip, error) {
 	if cmd.SourceEndMs <= cmd.SourceStartMs {
-		return nil, errors.New("sourceEndMs must be greater than sourceStartMs")
+		return nil, apperr.Invalid("sourceEndMs must be greater than sourceStartMs")
 	}
 	if _, err := mediacmd.RequireOwned(ctx, h.media, cmd.MediaFileID, cmd.OwnerUserID); err != nil {
 		return nil, err
@@ -41,7 +42,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainc
 	c.Title = cmd.Title
 	c.Selected = true
 	if err := h.clips.Save(ctx, c); err != nil {
-		return nil, errors.New("failed to create clip")
+		return nil, fmt.Errorf("create clip: %w", err)
 	}
 	return c, nil
 }

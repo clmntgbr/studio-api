@@ -3,7 +3,7 @@ package subtitlestyle
 import (
 	"context"
 
-	domainstyle "go-api/internal/domain/subtitlestyle"
+	domainsubtitlestyle "go-api/internal/domain/subtitlestyle"
 
 	"github.com/google/uuid"
 )
@@ -13,13 +13,13 @@ type ListQuery struct {
 }
 
 type ListHandler struct {
-	repo domainstyle.ReadRepository
+	repo domainsubtitlestyle.ReadRepository
 }
 
-func NewListHandler(repo domainstyle.ReadRepository) *ListHandler {
+func NewListHandler(repo domainsubtitlestyle.ReadRepository) *ListHandler {
 	return &ListHandler{repo: repo}
 }
 
-func (h *ListHandler) Handle(ctx context.Context, q ListQuery) ([]domainstyle.Style, error) {
+func (h *ListHandler) Handle(ctx context.Context, q ListQuery) ([]domainsubtitlestyle.Style, error) {
 	return h.repo.List(ctx, q.OwnerUserID)
 }

@@ -6,6 +6,7 @@ import (
 
 	"go-api/internal/infrastructure/config"
 	"go-api/internal/infrastructure/persistence/migrate"
+	"go-api/internal/infrastructure/persistence/postgres"
 	"go-api/internal/infrastructure/persistence/schema"
 
 	"github.com/spf13/cobra"
@@ -69,7 +70,10 @@ func NewMigrateCommand() *cobra.Command {
 			Short: "Fail if persistence models and database schema diverge",
 			RunE: func(cmd *cobra.Command, args []string) error {
 				env := config.Load()
-				db := config.ConnectDatabase(env)
+				db, err := postgres.Open(postgres.Options{DSN: env.DatabaseURL})
+				if err != nil {
+					return err
+				}
 				if err := schema.AssertModelsMatchDB(db); err != nil {
 					return err
 				}
@@ -84,7 +88,10 @@ func NewMigrateCommand() *cobra.Command {
 
 func openSQL() (*sql.DB, error) {
 	env := config.Load()
-	db := config.ConnectDatabase(env)
+	db, err := postgres.Open(postgres.Options{DSN: env.DatabaseURL})
+	if err != nil {
+		return nil, err
+	}
 	sqlDB, err := db.DB()
 	if err != nil {
 		return nil, fmt.Errorf("get sql db: %w", err)

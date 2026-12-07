@@ -2,9 +2,9 @@ package timeline
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
+	"go-api/internal/application/apperr"
 	mediacmd "go-api/internal/application/command/media"
 	domainmedia "go-api/internal/domain/media"
 	domaintimeline "go-api/internal/domain/timeline"
@@ -36,7 +36,7 @@ func (h *GetExportHandler) Handle(ctx context.Context, q GetExportQuery) (body s
 	switch format {
 	case "fcpxml", "edl", "otio", "premiere":
 	default:
-		return "", "", "", errors.New("format must be fcpxml, edl, otio or premiere")
+		return "", "", "", apperr.Invalid("format must be fcpxml, edl, otio or premiere")
 	}
 	if q.OwnerUserID != uuid.Nil {
 		if _, err := mediacmd.RequireOwned(ctx, h.media, q.MediaID, q.OwnerUserID); err != nil {
@@ -59,7 +59,7 @@ func (h *GetExportHandler) Handle(ctx context.Context, q GetExportQuery) (body s
 		return "", "", "", err
 	}
 	if len(segments) == 0 {
-		return "", "", "", errors.New("timeline has no segments")
+		return "", "", "", apperr.NotFound("timeline has no segments")
 	}
 
 	projectName := "Studio"

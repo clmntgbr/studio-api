@@ -8,7 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"go-api/internal/renderworker"
+	"go-api/internal/worker/renderworker"
 
 	"github.com/joho/godotenv"
 )

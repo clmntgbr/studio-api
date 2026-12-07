@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	"go-api/internal/infrastructure/config"
-
 	"github.com/centrifugal/gocent/v3"
 	"github.com/google/uuid"
 )
@@ -16,11 +14,11 @@ type Publisher struct {
 	client *gocent.Client
 }
 
-func NewPublisher(env *config.Config) *Publisher {
+func NewPublisher(opts Options) *Publisher {
 	return &Publisher{
 		client: gocent.New(gocent.Config{
-			Addr: apiEndpoint(env.CentrifugoURL),
-			Key:  env.CentrifugoAPIKey,
+			Addr: apiEndpoint(opts.APIURL),
+			Key:  opts.APIKey,
 		}),
 	}
 }

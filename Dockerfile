@@ -52,8 +52,8 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 RUN CGO_ENABLED=0 GOOS=linux go build \
     -a -installsuffix cgo \
     -ldflags="-w -s" \
-    -o worker \
-    ./cmd/worker
+    -o event-worker \
+    ./cmd/event-worker
 
 RUN CGO_ENABLED=0 GOOS=linux go build \
     -a -installsuffix cgo \
@@ -94,7 +94,7 @@ USER appuser
 FROM runtime AS production
 
 COPY --from=builder --chown=appuser:appuser /app/api .
-COPY --from=builder --chown=appuser:appuser /app/worker .
+COPY --from=builder --chown=appuser:appuser /app/event-worker .
 COPY --from=builder --chown=appuser:appuser /app/cli .
 COPY --from=builder --chown=appuser:appuser /app/worker-fetch .
 COPY --from=builder --chown=appuser:appuser /app/worker-media .
@@ -150,7 +150,7 @@ FROM production AS api
 CMD ["./api"]
 
 FROM production AS worker
-CMD ["./worker"]
+CMD ["./event-worker"]
 
 FROM production AS cli
 CMD ["./cli"]

@@ -3,7 +3,7 @@ package media
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"time"
 
 	domaindetection "go-api/internal/domain/detection"
@@ -96,7 +96,7 @@ func (h *ApplySilenceResultHandler) Handle(ctx context.Context, cmd ApplySilence
 		return h.outbox.StoreEvents(txCtx, m.PullEvents())
 	})
 	if err != nil {
-		return errors.New("failed to apply silence result")
+		return fmt.Errorf("apply silence result: %w", err)
 	}
 	return tryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

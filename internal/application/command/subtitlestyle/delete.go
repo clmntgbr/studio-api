@@ -2,9 +2,9 @@ package subtitlestyle
 
 import (
 	"context"
-	"errors"
+	"fmt"
 
-	domainstyle "go-api/internal/domain/subtitlestyle"
+	domainsubtitlestyle "go-api/internal/domain/subtitlestyle"
 
 	"github.com/google/uuid"
 )
@@ -15,10 +15,10 @@ type DeleteCommand struct {
 }
 
 type DeleteHandler struct {
-	repo domainstyle.WriteRepository
+	repo domainsubtitlestyle.WriteRepository
 }
 
-func NewDeleteHandler(repo domainstyle.WriteRepository) *DeleteHandler {
+func NewDeleteHandler(repo domainsubtitlestyle.WriteRepository) *DeleteHandler {
 	return &DeleteHandler{repo: repo}
 }
 
@@ -28,10 +28,10 @@ func (h *DeleteHandler) Handle(ctx context.Context, cmd DeleteCommand) error {
 		return err
 	}
 	if s == nil {
-		return domainstyle.ErrNotFound
+		return domainsubtitlestyle.ErrNotFound
 	}
 	if err := h.repo.Delete(ctx, cmd.ID); err != nil {
-		return errors.New("failed to delete subtitle style")
+		return fmt.Errorf("delete subtitle style: %w", err)
 	}
 	return nil
 }

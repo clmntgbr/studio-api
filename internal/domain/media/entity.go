@@ -2,6 +2,7 @@ package media
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"go-api/internal/domain/event"
@@ -181,7 +182,37 @@ func (m *MediaFile) recordEvent(e event.DomainEvent) {
 	m.events = append(m.events, e)
 }
 
-func (m *MediaFile) MarkReady(clk port.Clock) {
+// allowedFrom lists, for each target status, the statuses it can be reached from.
+// It mirrors the guards the use cases apply before each transition.
+var allowedFrom = map[Status][]Status{
+	StatusReady:      {StatusProcessing, StatusRendering},
+	StatusProcessing: {StatusUploading, StatusPending, StatusFetching, StatusReady, StatusRendering},
+	StatusRendering:  {StatusReady},
+	StatusFailed:     {StatusUploading, StatusPending, StatusFetching, StatusRendering},
+}
+
+// CanTransitionTo reports whether the media can move to status to.
+func (m *MediaFile) CanTransitionTo(to Status) bool {
+	for _, from := range allowedFrom[to] {
+		if m.Status == from {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *MediaFile) checkTransition(to Status) error {
+	if !m.CanTransitionTo(to) {
+		return fmt.Errorf("%w: %s -> %s", ErrInvalidTransition, m.Status, to)
+	}
+	return nil
+}
+
+// MarkReady moves processing media to ready once its analysis steps are done.
+func (m *MediaFile) MarkReady(clk port.Clock) error {
+	if m.Status != StatusProcessing {
+		return fmt.Errorf("%w: %s -> %s", ErrInvalidTransition, m.Status, StatusReady)
+	}
 	now := clk.Now().UTC()
 	m.Status = StatusReady
 	m.UpdatedAt = now
@@ -190,22 +221,37 @@ func (m *MediaFile) MarkReady(clk port.Clock) {
 		MediaID:   m.ID.String(),
 		Timestamp: now,
 	})
+	return nil
 }
 
 // ReturnToReady restores ready after rendering without re-emitting MediaReady.
-func (m *MediaFile) ReturnToReady(clk port.Clock) {
+func (m *MediaFile) ReturnToReady(clk port.Clock) error {
+	if m.Status != StatusRendering {
+		return fmt.Errorf("%w: %s -> %s", ErrInvalidTransition, m.Status, StatusReady)
+	}
 	m.Status = StatusReady
 	m.UpdatedAt = clk.Now().UTC()
+	return nil
 }
 
-func (m *MediaFile) MarkProcessing(clk port.Clock) {
+// MarkProcessing moves ready or rendering media back to processing (reanalyze).
+func (m *MediaFile) MarkProcessing(clk port.Clock) error {
+	if m.Status != StatusReady && m.Status != StatusRendering {
+		return fmt.Errorf("%w: %s -> %s", ErrInvalidTransition, m.Status, StatusProcessing)
+	}
 	m.Status = StatusProcessing
 	m.UpdatedAt = clk.Now().UTC()
+	return nil
 }
 
-func (m *MediaFile) MarkRendering(clk port.Clock) {
+// MarkRendering moves ready media to rendering when an encode is enqueued.
+func (m *MediaFile) MarkRendering(clk port.Clock) error {
+	if err := m.checkTransition(StatusRendering); err != nil {
+		return err
+	}
 	m.Status = StatusRendering
 	m.UpdatedAt = clk.Now().UTC()
+	return nil
 }
 
 // Editable reports whether timeline/config edits are allowed.
@@ -229,14 +275,23 @@ func (m *MediaFile) RecordDetectionsUpdated(clk port.Clock, kind string) {
 	})
 }
 
-func (m *MediaFile) MarkFailed(clk port.Clock) {
+// MarkFailed marks media whose source could not be obtained (or whose render
+// pipeline broke) as failed.
+func (m *MediaFile) MarkFailed(clk port.Clock) error {
+	if err := m.checkTransition(StatusFailed); err != nil {
+		return err
+	}
 	m.Status = StatusFailed
 	m.UpdatedAt = clk.Now().UTC()
+	return nil
 }
 
 // MarkSourceReady records that the original object is in object storage.
 // Upload (webhook) and fetch (result) both use this before probe.
-func (m *MediaFile) MarkSourceReady(clk port.Clock, sourceKey string) {
+func (m *MediaFile) MarkSourceReady(clk port.Clock, sourceKey string) error {
+	if !m.IsUploading() && m.Status != StatusFetching {
+		return fmt.Errorf("%w: %s -> %s", ErrInvalidTransition, m.Status, StatusProcessing)
+	}
 	key := sourceKey
 	m.StorageKey = &key
 	m.Status = StatusProcessing
@@ -248,6 +303,7 @@ func (m *MediaFile) MarkSourceReady(clk port.Clock, sourceKey string) {
 		SourceKey: sourceKey,
 		Timestamp: now,
 	})
+	return nil
 }
 
 func (m *MediaFile) ApplyProbe(clk port.Clock, durationMs int64, width, height int, fps float64, videoCodec, audioCodec string, hasAudio bool) {

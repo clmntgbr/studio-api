@@ -11,7 +11,7 @@ import (
 
 type ListMediaQuery struct {
 	OwnerUserID uuid.UUID
-	Query       paginate.PaginateQuery
+	Query       paginate.Query
 }
 
 type ListMediaHandler struct {

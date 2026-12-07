@@ -2,9 +2,9 @@ package clip
 
 import (
 	"context"
-	"errors"
 	"time"
 
+	"go-api/internal/application/apperr"
 	mediacmd "go-api/internal/application/command/media"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
@@ -37,7 +37,7 @@ func (h *AnalyzeHandler) Handle(ctx context.Context, cmd AnalyzeCommand) error {
 		return err
 	}
 	if asset == nil || asset.StorageKey == "" {
-		return errors.New("words not ready")
+		return apperr.Conflict("words not ready")
 	}
 	now := time.Now().UTC()
 	step, err := h.media.GetStep(ctx, m.ID, domainmedia.StepLLM)

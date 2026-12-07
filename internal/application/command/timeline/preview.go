@@ -2,13 +2,13 @@ package timeline
 
 import (
 	"context"
-	"errors"
 
+	"go-api/internal/application/apperr"
 	mediacmd "go-api/internal/application/command/media"
 	domaindetection "go-api/internal/domain/detection"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
-	eng "go-api/internal/domain/timeline/engine"
+	"go-api/internal/domain/timeline/engine"
 
 	"github.com/google/uuid"
 )
@@ -19,7 +19,7 @@ type PreviewCommand struct {
 }
 
 type PreviewResult struct {
-	Output eng.Output
+	Output engine.Output
 }
 
 type PreviewHandler struct {
@@ -40,7 +40,7 @@ func NewPreviewHandler(
 
 func (h *PreviewHandler) Handle(ctx context.Context, cmd PreviewCommand) (*PreviewResult, error) {
 	if cmd.MediaID == uuid.Nil {
-		return nil, errors.New("mediaId is required")
+		return nil, apperr.Invalid("mediaId is required")
 	}
 	m, err := mediacmd.RequireOwned(ctx, h.media, cmd.MediaID, cmd.OwnerUserID)
 	if err != nil {

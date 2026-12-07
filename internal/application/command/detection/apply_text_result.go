@@ -3,7 +3,7 @@ package detection
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"time"
 
 	mediacmd "go-api/internal/application/command/media"
@@ -121,7 +121,7 @@ func (h *ApplyTextResultHandler) Handle(ctx context.Context, cmd ApplyTextResult
 		return h.outbox.StoreEvents(txCtx, m.PullEvents())
 	})
 	if err != nil {
-		return errors.New("failed to apply text result")
+		return fmt.Errorf("apply text result: %w", err)
 	}
 	return mediacmd.TryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

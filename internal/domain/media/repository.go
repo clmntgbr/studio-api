@@ -9,8 +9,8 @@ import (
 	"github.com/google/uuid"
 )
 
-type WriteRepository interface {
-	WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error
+// Store persists the media aggregate itself.
+type Store interface {
 	Save(ctx context.Context, media *MediaFile) error
 	Update(ctx context.Context, media *MediaFile) error
 	// UpdateFromStatuses persists media only when the current DB status is in from.
@@ -21,20 +21,42 @@ type WriteRepository interface {
 	// GetByIDForUpdate loads the row with FOR UPDATE; must run inside the caller's transaction.
 	GetByIDForUpdate(ctx context.Context, id uuid.UUID) (*MediaFile, error)
 	Delete(ctx context.Context, id uuid.UUID) error
+}
+
+// AssetStore persists the files derived from a media (proxy, audio, peaks, ...).
+type AssetStore interface {
 	SaveAsset(ctx context.Context, asset *Asset) error
+	GetAssetByKind(ctx context.Context, mediaFileID uuid.UUID, kind string) (*Asset, error)
+}
+
+// ConfigStore persists the per-media processing configuration.
+type ConfigStore interface {
 	SaveConfiguration(ctx context.Context, cfg *Configuration) error
 	GetConfiguration(ctx context.Context, mediaFileID uuid.UUID) (*Configuration, error)
 	UpdateConfiguration(ctx context.Context, cfg *Configuration) error
-	GetAssetByKind(ctx context.Context, mediaFileID uuid.UUID, kind string) (*Asset, error)
+}
+
+// StepStore persists the processing steps and their runs.
+type StepStore interface {
 	SaveStep(ctx context.Context, step *ProcessingStep) error
 	UpdateStep(ctx context.Context, step *ProcessingStep) error
 	GetStep(ctx context.Context, mediaFileID uuid.UUID, kind StepKind) (*ProcessingStep, error)
 	SaveStepRun(ctx context.Context, run *ProcessingStepRun) error
 }
 
+// WriteRepository is the full write side. New use cases should depend on the
+// smaller interfaces above (and port.TxManager for transactions) instead.
+type WriteRepository interface {
+	WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error
+	Store
+	AssetStore
+	ConfigStore
+	StepStore
+}
+
 type ReadRepository interface {
 	FindByID(ctx context.Context, id, ownerUserID uuid.UUID) (*FileView, error)
-	ListAll(ctx context.Context, ownerUserID uuid.UUID, query paginate.PaginateQuery) ([]FileView, int64, error)
+	ListAll(ctx context.Context, ownerUserID uuid.UUID, query paginate.Query) ([]FileView, int64, error)
 	ListSteps(ctx context.Context, mediaFileID uuid.UUID) ([]StepView, error)
 	ListStepRuns(ctx context.Context, mediaFileID uuid.UUID) ([]StepRunView, error)
 	GetConfiguration(ctx context.Context, mediaFileID uuid.UUID) (*Configuration, error)

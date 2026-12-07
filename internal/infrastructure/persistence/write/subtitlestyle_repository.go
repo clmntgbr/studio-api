@@ -5,8 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 
-	domainstyle "go-api/internal/domain/subtitlestyle"
+	domainsubtitlestyle "go-api/internal/domain/subtitlestyle"
 	"go-api/internal/infrastructure/persistence/dbtype"
+	"go-api/internal/infrastructure/persistence/model"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -16,24 +17,24 @@ type subtitleStyleWriteRepository struct {
 	db *gorm.DB
 }
 
-func NewSubtitleStyleWriteRepository(db *gorm.DB) domainstyle.WriteRepository {
+func NewSubtitleStyleWriteRepository(db *gorm.DB) domainsubtitlestyle.WriteRepository {
 	return &subtitleStyleWriteRepository{db: db}
 }
 
-func (r *subtitleStyleWriteRepository) Save(ctx context.Context, s *domainstyle.Style) error {
+func (r *subtitleStyleWriteRepository) Save(ctx context.Context, s *domainsubtitlestyle.Style) error {
 	return DBWithContext(ctx, r.db).Create(subtitleStyleModelFromDomain(s)).Error
 }
 
-func (r *subtitleStyleWriteRepository) Update(ctx context.Context, s *domainstyle.Style) error {
+func (r *subtitleStyleWriteRepository) Update(ctx context.Context, s *domainsubtitlestyle.Style) error {
 	return DBWithContext(ctx, r.db).Save(subtitleStyleModelFromDomain(s)).Error
 }
 
 func (r *subtitleStyleWriteRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	return DBWithContext(ctx, r.db).Delete(&SubtitleStyleModel{}, "id = ?", id).Error
+	return DBWithContext(ctx, r.db).Delete(&model.SubtitleStyleModel{}, "id = ?", id).Error
 }
 
-func (r *subtitleStyleWriteRepository) GetByID(ctx context.Context, id uuid.UUID) (*domainstyle.Style, error) {
-	var model SubtitleStyleModel
+func (r *subtitleStyleWriteRepository) GetByID(ctx context.Context, id uuid.UUID) (*domainsubtitlestyle.Style, error) {
+	var model model.SubtitleStyleModel
 	err := DBWithContext(ctx, r.db).First(&model, "id = ?", id).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -44,8 +45,8 @@ func (r *subtitleStyleWriteRepository) GetByID(ctx context.Context, id uuid.UUID
 	return subtitleStyleDomainFromModel(&model), nil
 }
 
-func (r *subtitleStyleWriteRepository) GetByIDForOwner(ctx context.Context, id, ownerUserID uuid.UUID) (*domainstyle.Style, error) {
-	var model SubtitleStyleModel
+func (r *subtitleStyleWriteRepository) GetByIDForOwner(ctx context.Context, id, ownerUserID uuid.UUID) (*domainsubtitlestyle.Style, error) {
+	var model model.SubtitleStyleModel
 	err := DBWithContext(ctx, r.db).First(&model, "id = ? AND owner_user_id = ?", id, ownerUserID).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -56,7 +57,7 @@ func (r *subtitleStyleWriteRepository) GetByIDForOwner(ctx context.Context, id, 
 	return subtitleStyleDomainFromModel(&model), nil
 }
 
-func subtitleStyleModelFromDomain(s *domainstyle.Style) *SubtitleStyleModel {
+func subtitleStyleModelFromDomain(s *domainsubtitlestyle.Style) *model.SubtitleStyleModel {
 	settings := s.Settings
 	if len(settings) == 0 {
 		settings = json.RawMessage(`{}`)
@@ -66,7 +67,7 @@ func subtitleStyleModelFromDomain(s *domainstyle.Style) *SubtitleStyleModel {
 		v := int16(*s.WordsPerLine)
 		wordsPerLine = &v
 	}
-	return &SubtitleStyleModel{
+	return &model.SubtitleStyleModel{
 		ID:             s.ID,
 		OwnerUserID:    s.OwnerUserID,
 		Name:           s.Name,
@@ -84,7 +85,7 @@ func subtitleStyleModelFromDomain(s *domainstyle.Style) *SubtitleStyleModel {
 	}
 }
 
-func subtitleStyleDomainFromModel(m *SubtitleStyleModel) *domainstyle.Style {
+func subtitleStyleDomainFromModel(m *model.SubtitleStyleModel) *domainsubtitlestyle.Style {
 	settings := json.RawMessage(m.Settings)
 	if len(settings) == 0 {
 		settings = json.RawMessage(`{}`)
@@ -94,7 +95,7 @@ func subtitleStyleDomainFromModel(m *SubtitleStyleModel) *domainstyle.Style {
 		v := int(*m.WordsPerLine)
 		wordsPerLine = &v
 	}
-	return &domainstyle.Style{
+	return &domainsubtitlestyle.Style{
 		ID:             m.ID,
 		OwnerUserID:    m.OwnerUserID,
 		Name:           m.Name,

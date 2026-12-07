@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"go-api/internal/domain/port"
 	domainuser "go-api/internal/domain/user"
@@ -35,7 +36,7 @@ func (h *UpdateUserHandler) Handle(ctx context.Context, cmd UpdateUserCommand) e
 
 	return h.repo.WithTransaction(ctx, func(txCtx context.Context) error {
 		if err := h.repo.Update(txCtx, cmd.User); err != nil {
-			return errors.New("failed to update user")
+			return fmt.Errorf("update user: %w", err)
 		}
 		return h.outbox.StoreEvents(txCtx, cmd.User.PullEvents())
 	})

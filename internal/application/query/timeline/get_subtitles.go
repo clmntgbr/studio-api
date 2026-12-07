@@ -2,13 +2,13 @@ package timeline
 
 import (
 	"context"
-	"errors"
 
+	"go-api/internal/application/apperr"
 	mediacmd "go-api/internal/application/command/media"
 	domainmedia "go-api/internal/domain/media"
-	domainstyle "go-api/internal/domain/subtitlestyle"
+	domainsubtitlestyle "go-api/internal/domain/subtitlestyle"
 	domaintimeline "go-api/internal/domain/timeline"
-	eng "go-api/internal/domain/timeline/engine"
+	"go-api/internal/domain/timeline/engine"
 	"go-api/internal/domain/timeline/subtitles"
 	domaintranscript "go-api/internal/domain/transcript"
 
@@ -31,14 +31,14 @@ type GetSubtitlesQuery struct {
 
 type GetSubtitlesHandler struct {
 	timelines   domaintimeline.ReadRepository
-	styles      domainstyle.WriteRepository
+	styles      domainsubtitlestyle.WriteRepository
 	transcripts domaintranscript.ReadRepository
 	media       domainmedia.WriteRepository
 }
 
 func NewGetSubtitlesHandler(
 	timelines domaintimeline.ReadRepository,
-	styles domainstyle.WriteRepository,
+	styles domainsubtitlestyle.WriteRepository,
 	transcripts domaintranscript.ReadRepository,
 	media domainmedia.WriteRepository,
 ) *GetSubtitlesHandler {
@@ -56,7 +56,7 @@ func (h *GetSubtitlesHandler) Handle(ctx context.Context, q GetSubtitlesQuery) (
 		format = "ass"
 	}
 	if format != "ass" && format != "srt" {
-		return "", "", errors.New("format must be ass or srt")
+		return "", "", apperr.Invalid("format must be ass or srt")
 	}
 	if q.OwnerUserID != uuid.Nil && h.media != nil {
 		if _, err := mediacmd.RequireOwned(ctx, h.media, q.MediaID, q.OwnerUserID); err != nil {
@@ -76,23 +76,23 @@ func (h *GetSubtitlesHandler) Handle(ctx context.Context, q GetSubtitlesQuery) (
 		return "", "", err
 	}
 	if len(segments) == 0 {
-		return "", "", errors.New("timeline has no segments")
+		return "", "", apperr.NotFound("timeline has no segments")
 	}
 
-	var style *domainstyle.Style
+	var style *domainsubtitlestyle.Style
 	if q.StyleID != nil {
 		style, err = h.styles.GetByID(ctx, *q.StyleID)
 		if err != nil {
 			return "", "", err
 		}
 		if style == nil {
-			return "", "", domainstyle.ErrNotFound
+			return "", "", domainsubtitlestyle.ErrNotFound
 		}
 	}
 
-	engSegs := make([]eng.Segment, 0, len(segments))
+	engSegs := make([]engine.Segment, 0, len(segments))
 	for _, s := range segments {
-		engSegs = append(engSegs, eng.Segment{
+		engSegs = append(engSegs, engine.Segment{
 			MediaFileID:   s.MediaFileID,
 			SourceStartMs: s.SourceStartMs,
 			SourceEndMs:   s.SourceEndMs,
@@ -102,9 +102,9 @@ func (h *GetSubtitlesHandler) Handle(ctx context.Context, q GetSubtitlesQuery) (
 	}
 	if q.ClipMediaID != nil && q.ClipStartMs != nil && q.ClipEndMs != nil {
 		// Match clip encode: continuous source window (not silence KEEP cuts).
-		engSegs = eng.ContinuousClip(*q.ClipMediaID, *q.ClipStartMs, *q.ClipEndMs)
+		engSegs = engine.ContinuousClip(*q.ClipMediaID, *q.ClipStartMs, *q.ClipEndMs)
 		if len(engSegs) == 0 {
-			return "", "", errors.New("clip has no overlapping timeline segments")
+			return "", "", apperr.NotFound("clip has no overlapping timeline segments")
 		}
 	}
 	mediaSeen := make(map[uuid.UUID]struct{})
@@ -141,7 +141,7 @@ func (h *GetSubtitlesHandler) Handle(ctx context.Context, q GetSubtitlesQuery) (
 		}
 	}
 	if !foundTranscript {
-		return "", "", errors.New("transcript not found")
+		return "", "", apperr.NotFound("Transcript not found")
 	}
 
 	timed := subtitles.RemapWords(words, engSegs)

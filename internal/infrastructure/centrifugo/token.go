@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"go-api/internal/infrastructure/config"
-
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 )
@@ -16,7 +14,7 @@ type ConnectionInfo struct {
 	WSURL   string `json:"wsUrl"`
 }
 
-func NewConnectionInfo(env *config.Config, userID uuid.UUID, extraChannels ...string) (ConnectionInfo, error) {
+func NewConnectionInfo(opts Options, userID uuid.UUID, extraChannels ...string) (ConnectionInfo, error) {
 	channel := UserChannel(userID)
 	channels := []string{channel}
 	for _, ch := range extraChannels {
@@ -24,7 +22,7 @@ func NewConnectionInfo(env *config.Config, userID uuid.UUID, extraChannels ...st
 			channels = append(channels, ch)
 		}
 	}
-	token, err := generateConnectionToken(env.CentrifugoTokenSecret, userID, channels)
+	token, err := generateConnectionToken(opts.TokenSecret, userID, channels)
 	if err != nil {
 		return ConnectionInfo{}, err
 	}
@@ -32,7 +30,7 @@ func NewConnectionInfo(env *config.Config, userID uuid.UUID, extraChannels ...st
 	return ConnectionInfo{
 		Token:   token,
 		Channel: channel,
-		WSURL:   env.CentrifugoPublicWSURL,
+		WSURL:   opts.PublicWSURL,
 	}, nil
 }
 

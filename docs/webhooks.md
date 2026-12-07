@@ -42,12 +42,12 @@ Verified payload is set on `c.Locals("payload", dto.ClerkEvent)` before the hand
 | Layer | Location |
 |-------|----------|
 | HTTP | `user_webhook_handler.go` |
-| Middleware | `internal/interfaces/http/middleware/user_webhook_middleware.go` |
+| Middleware | `internal/transport/http/middleware/user_webhook_middleware.go` |
 | Commands | `internal/application/command/user/` |
 
 ## Tests
 
-`internal/interfaces/http/handler/test/user_webhook/`
+`internal/transport/http/handler/test/userwebhook/`
 
 ## Security
 

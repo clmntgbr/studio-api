@@ -7,6 +7,7 @@ import (
 
 	domainrender "go-api/internal/domain/render"
 	"go-api/internal/infrastructure/persistence/dbtype"
+	"go-api/internal/infrastructure/persistence/model"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -35,7 +36,7 @@ func (r *renderWriteRepository) UpdateBatch(ctx context.Context, b *domainrender
 }
 
 func (r *renderWriteRepository) GetBatchByID(ctx context.Context, id uuid.UUID) (*domainrender.Batch, error) {
-	var model RenderBatchModel
+	var model model.RenderBatchModel
 	err := DBWithContext(ctx, r.db).First(&model, "id = ?", id).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -47,7 +48,7 @@ func (r *renderWriteRepository) GetBatchByID(ctx context.Context, id uuid.UUID) 
 }
 
 func (r *renderWriteRepository) ListOutputsByBatch(ctx context.Context, batchID uuid.UUID) ([]domainrender.Render, error) {
-	var models []RenderModel
+	var models []model.RenderModel
 	err := DBWithContext(ctx, r.db).
 		Where("batch_id = ?", batchID).
 		Order("created_at ASC").
@@ -71,7 +72,7 @@ func (r *renderWriteRepository) Update(ctx context.Context, render *domainrender
 }
 
 func (r *renderWriteRepository) GetByID(ctx context.Context, id uuid.UUID) (*domainrender.Render, error) {
-	var model RenderModel
+	var model model.RenderModel
 	err := DBWithContext(ctx, r.db).First(&model, "id = ?", id).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -83,7 +84,7 @@ func (r *renderWriteRepository) GetByID(ctx context.Context, id uuid.UUID) (*dom
 }
 
 func (r *renderWriteRepository) FindByFingerprint(ctx context.Context, mediaFileID uuid.UUID, fingerprint string) (*domainrender.Render, error) {
-	var model RenderModel
+	var model model.RenderModel
 	err := DBWithContext(ctx, r.db).
 		Where("media_file_id = ? AND fingerprint = ?", mediaFileID, fingerprint).
 		First(&model).Error
@@ -98,7 +99,7 @@ func (r *renderWriteRepository) FindByFingerprint(ctx context.Context, mediaFile
 
 func (r *renderWriteRepository) HasInFlightByMedia(ctx context.Context, mediaFileID uuid.UUID) (bool, error) {
 	var n int64
-	err := DBWithContext(ctx, r.db).Model(&RenderModel{}).
+	err := DBWithContext(ctx, r.db).Model(&model.RenderModel{}).
 		Where("media_file_id = ? AND status IN ?", mediaFileID, []string{
 			string(domainrender.StatusPending),
 			string(domainrender.StatusQueued),
@@ -113,7 +114,7 @@ func (r *renderWriteRepository) HasInFlightByMedia(ctx context.Context, mediaFil
 
 func (r *renderWriteRepository) HasInFlightByBatch(ctx context.Context, batchID uuid.UUID) (bool, error) {
 	var n int64
-	err := DBWithContext(ctx, r.db).Model(&RenderModel{}).
+	err := DBWithContext(ctx, r.db).Model(&model.RenderModel{}).
 		Where("batch_id = ? AND status IN ?", batchID, []string{
 			string(domainrender.StatusPending),
 			string(domainrender.StatusQueued),
@@ -126,8 +127,8 @@ func (r *renderWriteRepository) HasInFlightByBatch(ctx context.Context, batchID 
 	return n > 0, nil
 }
 
-func renderBatchModelFromDomain(b *domainrender.Batch) *RenderBatchModel {
-	return &RenderBatchModel{
+func renderBatchModelFromDomain(b *domainrender.Batch) *model.RenderBatchModel {
+	return &model.RenderBatchModel{
 		ID:           b.ID,
 		MediaFileID:  b.MediaFileID,
 		Status:       string(b.Status),
@@ -139,7 +140,7 @@ func renderBatchModelFromDomain(b *domainrender.Batch) *RenderBatchModel {
 	}
 }
 
-func renderBatchDomainFromModel(m *RenderBatchModel) *domainrender.Batch {
+func renderBatchDomainFromModel(m *model.RenderBatchModel) *domainrender.Batch {
 	return &domainrender.Batch{
 		ID:           m.ID,
 		MediaFileID:  m.MediaFileID,
@@ -152,7 +153,7 @@ func renderBatchDomainFromModel(m *RenderBatchModel) *domainrender.Batch {
 	}
 }
 
-func renderModelFromDomain(r *domainrender.Render) *RenderModel {
+func renderModelFromDomain(r *domainrender.Render) *model.RenderModel {
 	plan := r.Plan
 	if len(plan) == 0 {
 		plan = json.RawMessage(`{}`)
@@ -161,7 +162,7 @@ func renderModelFromDomain(r *domainrender.Render) *RenderModel {
 	if len(parts) == 0 || string(parts) == "null" {
 		parts = []byte("[]")
 	}
-	return &RenderModel{
+	return &model.RenderModel{
 		ID:              r.ID,
 		BatchID:         r.BatchID,
 		MediaFileID:     r.MediaFileID,
@@ -186,7 +187,7 @@ func renderModelFromDomain(r *domainrender.Render) *RenderModel {
 	}
 }
 
-func renderDomainFromModel(m *RenderModel) *domainrender.Render {
+func renderDomainFromModel(m *model.RenderModel) *domainrender.Render {
 	plan := json.RawMessage(m.Plan)
 	if len(plan) == 0 {
 		plan = json.RawMessage(`{}`)

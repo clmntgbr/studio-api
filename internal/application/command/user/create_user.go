@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"go-api/internal/domain/port"
 	domainuser "go-api/internal/domain/user"
@@ -39,7 +40,7 @@ func (h *CreateUserHandler) Handle(ctx context.Context, cmd CreateUserCommand) (
 		if errors.Is(err, domainuser.ErrConflict) {
 			return nil, domainuser.ErrConflict
 		}
-		return nil, errors.New("failed to create user")
+		return nil, fmt.Errorf("create user: %w", err)
 	}
 
 	return u, nil

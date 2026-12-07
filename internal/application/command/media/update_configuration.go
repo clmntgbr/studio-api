@@ -2,10 +2,11 @@ package media
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"strings"
 	"time"
 
+	"go-api/internal/application/apperr"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 	"go-api/internal/domain/render/mastersplit"
@@ -87,7 +88,7 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 	if cfg == nil {
 		cfg = domainmedia.DefaultConfiguration(h.clock, cmd.MediaID)
 		if err := h.media.SaveConfiguration(ctx, cfg); err != nil {
-			return nil, errors.New("failed to create configuration")
+			return nil, fmt.Errorf("create configuration: %w", err)
 		}
 	}
 
@@ -97,7 +98,7 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 	if cmd.ThresholdMode != nil {
 		mode := *cmd.ThresholdMode
 		if mode != "auto" && mode != "manual" {
-			return nil, errors.New("thresholdMode must be auto or manual")
+			return nil, apperr.Invalid("thresholdMode must be auto or manual")
 		}
 		cfg.ThresholdMode = mode
 	}
@@ -110,7 +111,7 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 		case "gentle", "standard", "aggressive":
 			cfg.DetectionLevel = level
 		default:
-			return nil, errors.New("detectionLevel must be gentle, standard or aggressive")
+			return nil, apperr.Invalid("detectionLevel must be gentle, standard or aggressive")
 		}
 	}
 	if cmd.SilenceMinDurationMs != nil {
@@ -127,7 +128,7 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 	}
 	if cmd.CutContextMs != nil {
 		if *cmd.CutContextMs < 0 {
-			return nil, errors.New("cutContextMs must be >= 0")
+			return nil, apperr.Invalid("cutContextMs must be >= 0")
 		}
 		cfg.CutContextMs = *cmd.CutContextMs
 	}
@@ -147,7 +148,7 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 	if cmd.MasterSplit != nil {
 		raw := strings.TrimSpace(*cmd.MasterSplit)
 		if _, err := mastersplit.Parse(raw); err != nil {
-			return nil, err
+			return nil, apperr.Wrap(apperr.KindInvalid, err.Error(), err)
 		}
 		cfg.MasterSplit = raw
 	}
@@ -175,7 +176,7 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 	cfg.UpdatedAt = time.Now().UTC()
 
 	if err := h.media.UpdateConfiguration(ctx, cfg); err != nil {
-		return nil, errors.New("failed to update configuration")
+		return nil, fmt.Errorf("update configuration: %w", err)
 	}
 	return cfg, nil
 }

@@ -173,7 +173,7 @@ func (r *mediaReadRepository) ListStepRuns(ctx context.Context, mediaFileID uuid
 	return out, nil
 }
 
-func (r *mediaReadRepository) ListAll(ctx context.Context, ownerUserID uuid.UUID, query paginate.PaginateQuery) ([]domainmedia.FileView, int64, error) {
+func (r *mediaReadRepository) ListAll(ctx context.Context, ownerUserID uuid.UUID, query paginate.Query) ([]domainmedia.FileView, int64, error) {
 	db := r.db.WithContext(ctx).Table("media_file").Where("owner_user_id = ?", ownerUserID)
 	if query.Search != "" {
 		pattern := containsPattern(query.Search)

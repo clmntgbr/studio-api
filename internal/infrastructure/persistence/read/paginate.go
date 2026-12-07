@@ -13,7 +13,7 @@ import (
 // sortable maps the accepted sortBy values to SQL column names: any other value
 // returns paginate.ErrInvalidSort, so user input never reaches the ORDER BY clause.
 // defaultColumn is used when q.SortBy is empty.
-func Paginate(db *gorm.DB, q paginate.PaginateQuery, sortable map[string]string, defaultColumn string) (*gorm.DB, int64, error) {
+func Paginate(db *gorm.DB, q paginate.Query, sortable map[string]string, defaultColumn string) (*gorm.DB, int64, error) {
 	column := defaultColumn
 	if q.SortBy != "" {
 		c, ok := sortable[q.SortBy]

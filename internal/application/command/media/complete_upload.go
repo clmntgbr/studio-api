@@ -3,7 +3,9 @@ package media
 import (
 	"context"
 	"errors"
+	"fmt"
 
+	"go-api/internal/application/apperr"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 
@@ -37,7 +39,7 @@ func NewCompleteUploadHandler(
 
 func (h *CompleteUploadHandler) Handle(ctx context.Context, cmd CompleteUploadCommand) (*domainmedia.MediaFile, error) {
 	if cmd.UploadID == "" || len(cmd.Parts) == 0 {
-		return nil, errors.New("uploadId and parts are required")
+		return nil, apperr.Invalid("uploadId and parts are required")
 	}
 	m, err := RequireOwned(ctx, h.media, cmd.MediaID, cmd.OwnerUserID)
 	if err != nil {
@@ -53,7 +55,7 @@ func (h *CompleteUploadHandler) Handle(ctx context.Context, cmd CompleteUploadCo
 	// Idempotent re-complete: object may already exist after a previous success.
 	if m.IsUploading() {
 		if err := h.storage.CompleteMultipartUpload(ctx, h.bucket, *m.StorageKey, cmd.UploadID, cmd.Parts); err != nil {
-			return nil, errors.New("failed to complete multipart upload")
+			return nil, fmt.Errorf("complete multipart upload: %w", err)
 		}
 	}
 

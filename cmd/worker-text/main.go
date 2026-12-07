@@ -8,7 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"go-api/internal/textdetect"
+	"go-api/internal/worker/textworker"
 
 	"github.com/joho/godotenv"
 )
@@ -25,7 +25,7 @@ func main() {
 // or stops on its own, so the process exits non-zero and the orchestrator sees it.
 func run() error {
 	_ = godotenv.Load()
-	cfg, err := textdetect.LoadConfigFromEnv()
+	cfg, err := textworker.LoadConfigFromEnv()
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
@@ -33,5 +33,5 @@ func run() error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	return textdetect.Run(ctx, cfg)
+	return textworker.Run(ctx, cfg)
 }

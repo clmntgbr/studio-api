@@ -5,6 +5,7 @@ import (
 
 	domainclip "go-api/internal/domain/clip"
 	"go-api/internal/infrastructure/persistence/dbtype"
+	"go-api/internal/infrastructure/persistence/model"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -35,15 +36,15 @@ func (r *clipWriteRepository) Update(ctx context.Context, c *domainclip.Clip) er
 func (r *clipWriteRepository) DeleteByMediaAndOrigin(ctx context.Context, mediaFileID uuid.UUID, origin string) error {
 	return DBWithContext(ctx, r.db).
 		Where("media_file_id = ? AND origin = ?", mediaFileID, origin).
-		Delete(&ClipModel{}).Error
+		Delete(&model.ClipModel{}).Error
 }
 
-func clipModelFromDomain(c *domainclip.Clip) *ClipModel {
+func clipModelFromDomain(c *domainclip.Clip) *model.ClipModel {
 	tags := c.Hashtags
 	if tags == nil {
 		tags = []string{}
 	}
-	return &ClipModel{
+	return &model.ClipModel{
 		ID:            c.ID,
 		MediaFileID:   c.MediaFileID,
 		SourceStartMs: c.SourceStartMs,

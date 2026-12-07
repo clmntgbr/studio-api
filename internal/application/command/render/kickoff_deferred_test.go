@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	domainmedia "go-api/internal/domain/media"
-	domainpreset "go-api/internal/domain/outputpreset"
+	domainoutputpreset "go-api/internal/domain/outputpreset"
 	domainrender "go-api/internal/domain/render"
 	domaintimeline "go-api/internal/domain/timeline"
 	appclock "go-api/internal/infrastructure/clock"
@@ -167,7 +167,7 @@ func TestKickoffDeferredHandler_queuesPendingRenderForMedia(t *testing.T) {
 		segments: []domaintimeline.Segment{{MediaFileID: mediaID, SourceStartMs: 0, SourceEndMs: 5000}},
 	}
 	presets := &fakePresetRepo{
-		preset: &domainpreset.Preset{ID: presetID, Width: 1080, Height: 1920, CropMode: "face_track", VideoCodec: "h264", AudioCodec: "aac"},
+		preset: &domainoutputpreset.Preset{ID: presetID, Width: 1080, Height: 1920, CropMode: "face_track", VideoCodec: "h264", AudioCodec: "aac"},
 	}
 	media := &fakeMediaKickoff{mediaID: mediaID, projectID: projectID, source: "sources/vid.mp4", hasCrop: true}
 	jobs := &fakeJobs{}
@@ -226,7 +226,7 @@ func TestKickoffDeferredHandler_ignoresOtherMediaAndNonPending(t *testing.T) {
 		media,
 		QueuedPlanDeps(
 			&fakeTimelineRead{segments: []domaintimeline.Segment{{MediaFileID: mediaA}}},
-			&fakePresetRepo{preset: &domainpreset.Preset{ID: presetID, Width: 1080, Height: 1920, CropMode: "none", VideoCodec: "h264", AudioCodec: "aac"}},
+			&fakePresetRepo{preset: &domainoutputpreset.Preset{ID: presetID, Width: 1080, Height: 1920, CropMode: "none", VideoCodec: "h264", AudioCodec: "aac"}},
 			media, nil, nil, nil, "",
 		),
 		jobs,

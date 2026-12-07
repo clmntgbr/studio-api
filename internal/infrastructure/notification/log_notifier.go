@@ -2,7 +2,7 @@ package notification
 
 import (
 	"context"
-	"log"
+	"log/slog"
 
 	"go-api/internal/domain/port"
 )
@@ -14,6 +14,6 @@ func NewLogNotifier() port.NotificationSender {
 }
 
 func (n *LogNotifier) Send(ctx context.Context, userID, message string) error {
-	log.Printf("notification userId=%s message=%s", userID, message)
+	slog.Info("notification", "user_id", userID, "message", message)
 	return nil
 }

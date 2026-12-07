@@ -74,7 +74,9 @@ func (h *MarkSourceReadyHandler) Handle(ctx context.Context, cmd MarkSourceReady
 	if cmd.Title != nil && *cmd.Title != "" {
 		m.Title = cmd.Title
 	}
-	m.MarkSourceReady(h.clock, key)
+	if err := m.MarkSourceReady(h.clock, key); err != nil {
+		return err
+	}
 
 	now := time.Now().UTC()
 	probeStep := domainmedia.NewProcessingStep(h.clock, m.ID, domainmedia.StepProbe)
@@ -112,7 +114,7 @@ func (h *MarkSourceReadyHandler) Handle(ctx context.Context, cmd MarkSourceReady
 		return h.applyLateMetadata(ctx, latest, cmd)
 	}
 	if err != nil {
-		return errors.New("failed to mark source ready")
+		return fmt.Errorf("mark source ready: %w", err)
 	}
 	return nil
 }
@@ -146,7 +148,7 @@ func (h *MarkSourceReadyHandler) applyLateMetadata(ctx context.Context, m *domai
 	}
 	m.UpdatedAt = now
 	if err := h.media.Update(ctx, m); err != nil {
-		return errors.New("failed to update media metadata")
+		return fmt.Errorf("update media metadata: %w", err)
 	}
 	return nil
 }

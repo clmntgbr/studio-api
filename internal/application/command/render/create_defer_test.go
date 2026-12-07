@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	domainmedia "go-api/internal/domain/media"
-	domainpreset "go-api/internal/domain/outputpreset"
+	domainoutputpreset "go-api/internal/domain/outputpreset"
 	"go-api/internal/domain/port"
 	domainrender "go-api/internal/domain/render"
 	domaintimeline "go-api/internal/domain/timeline"
@@ -77,13 +77,13 @@ func (f *fakeTimelineRead) ListDecisions(context.Context, uuid.UUID) ([]domainti
 }
 
 type fakePresetRepo struct {
-	preset *domainpreset.Preset
+	preset *domainoutputpreset.Preset
 }
 
-func (f *fakePresetRepo) FindByID(context.Context, uuid.UUID) (*domainpreset.Preset, error) {
+func (f *fakePresetRepo) FindByID(context.Context, uuid.UUID) (*domainoutputpreset.Preset, error) {
 	return f.preset, nil
 }
-func (f *fakePresetRepo) List(context.Context) ([]domainpreset.Preset, error) {
+func (f *fakePresetRepo) List(context.Context) ([]domainoutputpreset.Preset, error) {
 	panic("unused")
 }
 
@@ -214,7 +214,7 @@ func TestCreateHandler_defersWhenCropMissing_faceTrack(t *testing.T) {
 		segments: []domaintimeline.Segment{{MediaFileID: mediaID, SourceStartMs: 0, SourceEndMs: 5000}},
 	}
 	presets := &fakePresetRepo{
-		preset: &domainpreset.Preset{ID: presetID, Width: 1080, Height: 1920, CropMode: "face_track", VideoCodec: "h264", AudioCodec: "aac"},
+		preset: &domainoutputpreset.Preset{ID: presetID, Width: 1080, Height: 1920, CropMode: "face_track", VideoCodec: "h264", AudioCodec: "aac"},
 	}
 	media := &fakeMediaWrite{mediaID: mediaID, source: "sources/vid.mp4", proxyKey: "proxies/vid.mp4"}
 	jobs := &fakeJobs{}

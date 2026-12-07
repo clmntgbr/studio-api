@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go-api/internal/infrastructure/config"
+	"go-api/internal/infrastructure/persistence/postgres"
 	"go-api/internal/infrastructure/persistence/purge"
 	s3store "go-api/internal/infrastructure/storage/s3"
 
@@ -41,7 +42,10 @@ func NewPurgeCommand() *cobra.Command {
 			if config.IsProduction(env.Environment) {
 				return errors.New("purge is refused when GO_ENV is production")
 			}
-			db := config.ConnectDatabase(env)
+			db, err := postgres.Open(postgres.Options{DSN: env.DatabaseURL})
+			if err != nil {
+				return err
+			}
 			if !force {
 				tables, err := purge.Tables(db)
 				if err != nil {

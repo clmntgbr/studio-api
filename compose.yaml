@@ -101,7 +101,7 @@ services:
 
   worker:
     <<: *go-prod
-    command: ["./worker"]
+    command: ["./event-worker"]
     environment:
       GO_ENV: ${GO_ENV}
       PORT: ${PORT:-3000}

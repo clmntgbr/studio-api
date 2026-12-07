@@ -1,6 +1,7 @@
-// Package joberr classifies job failures as retryable or permanent. It is shared by
-// the pipeline workers (which report the class in their result envelope) and the
-// results consumer (which decides between retry and dead-letter).
+// Package joberr classifies the failures of pipeline workers as retryable or
+// permanent; the class travels in the job result envelope (error.retryable).
+// API-side handlers use application/messaging (RetryableError, NonRetryableError)
+// instead: the results consumer only understands those.
 package joberr
 
 import (

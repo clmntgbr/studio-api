@@ -3,13 +3,13 @@ package detection
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"time"
 
 	mediacmd "go-api/internal/application/command/media"
 	domainclip "go-api/internal/domain/clip"
 	domaindetection "go-api/internal/domain/detection"
-	domainllm "go-api/internal/domain/llmartifact"
+	domainllmartifact "go-api/internal/domain/llmartifact"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 
@@ -54,7 +54,7 @@ type ApplyLLMResultCommand struct {
 type ApplyLLMResultHandler struct {
 	media      domainmedia.WriteRepository
 	detections domaindetection.WriteRepository
-	artifacts  domainllm.WriteRepository
+	artifacts  domainllmartifact.WriteRepository
 	clips      domainclip.WriteRepository
 	outbox     port.OutboxRepository
 	clock      port.Clock
@@ -63,7 +63,7 @@ type ApplyLLMResultHandler struct {
 func NewApplyLLMResultHandler(
 	media domainmedia.WriteRepository,
 	detections domaindetection.WriteRepository,
-	artifacts domainllm.WriteRepository,
+	artifacts domainllmartifact.WriteRepository,
 	clips domainclip.WriteRepository,
 	outbox port.OutboxRepository,
 	clock port.Clock,
@@ -125,7 +125,7 @@ func (h *ApplyLLMResultHandler) Handle(ctx context.Context, cmd ApplyLLMResultCo
 			"chapters":     cmd.Chapters,
 			"artifactsKey": cmd.ArtifactsKey,
 		})
-		chapterArtifact := domainllm.New(h.clock, m.ID, "chapters", chaptersPayload, &provider)
+		chapterArtifact := domainllmartifact.New(h.clock, m.ID, "chapters", chaptersPayload, &provider)
 
 		clipItems := make([]*domainclip.Clip, 0, len(cmd.Clips))
 		for _, c := range cmd.Clips {
@@ -186,7 +186,7 @@ func (h *ApplyLLMResultHandler) Handle(ctx context.Context, cmd ApplyLLMResultCo
 		return h.outbox.StoreEvents(txCtx, m.PullEvents())
 	})
 	if err != nil {
-		return errors.New("failed to apply llm result")
+		return fmt.Errorf("apply llm result: %w", err)
 	}
 	return mediacmd.TryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

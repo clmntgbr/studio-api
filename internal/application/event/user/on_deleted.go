@@ -3,7 +3,7 @@ package user
 import (
 	"context"
 	"encoding/json"
-	"log"
+	"log/slog"
 
 	"go-api/internal/application/messaging"
 	domainuser "go-api/internal/domain/user"
@@ -20,12 +20,6 @@ func (h *UserDeletedHandler) Handle(ctx context.Context, payload []byte) error {
 	if err := json.Unmarshal(payload, &evt); err != nil {
 		return messaging.NonRetryable(err)
 	}
-	log.Printf(
-		"event handled %s eventId=%s userId=%s clerkId=%s",
-		domainuser.EventTypeUserDeleted,
-		evt.ID,
-		evt.UserID,
-		evt.ClerkID,
-	)
+	slog.Info("event handled", "event_type", domainuser.EventTypeUserDeleted, "event_id", evt.ID, "user_id", evt.UserID, "clerk_id", evt.ClerkID)
 	return nil
 }

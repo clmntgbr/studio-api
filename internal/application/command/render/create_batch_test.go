@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	domainclip "go-api/internal/domain/clip"
-	domainpreset "go-api/internal/domain/outputpreset"
+	domainoutputpreset "go-api/internal/domain/outputpreset"
 	"go-api/internal/domain/port"
 	domainrender "go-api/internal/domain/render"
 	domaintimeline "go-api/internal/domain/timeline"
@@ -134,7 +134,7 @@ func newBatchCreateHarness(t *testing.T, mediaID, presetID uuid.UUID, clips *fak
 		segments: []domaintimeline.Segment{{MediaFileID: mediaID, SourceStartMs: 0, SourceEndMs: 5000}},
 	}
 	presets := &fakePresetRepo{
-		preset: &domainpreset.Preset{ID: presetID, Width: 1080, Height: 1920, VideoCodec: "h264", AudioCodec: "aac"},
+		preset: &domainoutputpreset.Preset{ID: presetID, Width: 1080, Height: 1920, VideoCodec: "h264", AudioCodec: "aac"},
 	}
 	media := &fakeMediaWrite{mediaID: mediaID, source: "sources/vid.mp4", proxyKey: "proxies/vid.mp4"}
 	create := NewCreateHandler(renders, timelines, presets, media, clips, jobs, nil, nil, "", appclock.RealClock{})

@@ -3,12 +3,12 @@ package render
 import (
 	"archive/zip"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"path"
 	"strings"
 
+	"go-api/internal/application/apperr"
 	rendercmd "go-api/internal/application/command/render"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
@@ -60,7 +60,7 @@ func (h *DownloadHandler) Handle(ctx context.Context, q DownloadQuery) (*Downloa
 		return nil, err
 	}
 	if len(keys) == 0 {
-		return nil, errors.New("render output missing")
+		return nil, apperr.Conflict("render output missing")
 	}
 
 	// Explicit part request: always a single object (flat index over batch keys).
@@ -116,7 +116,7 @@ func (h *DownloadHandler) resolveKeys(ctx context.Context, id uuid.UUID) ([]stri
 			keys = append(keys, domainrender.CollectOutputKeys(o)...)
 		}
 		if len(keys) == 0 {
-			return nil, "", errors.New("render is not ready")
+			return nil, "", apperr.Conflict("render is not ready")
 		}
 		return keys, "render-" + batch.ID.String(), nil
 	}
@@ -130,11 +130,11 @@ func (h *DownloadHandler) resolveKeys(ctx context.Context, id uuid.UUID) ([]stri
 		return nil, "", domainrender.ErrNotFound
 	}
 	if r.Status != domainrender.StatusCompleted {
-		return nil, "", errors.New("render is not ready")
+		return nil, "", apperr.Conflict("render is not ready")
 	}
 	keys := domainrender.CollectOutputKeys(r)
 	if len(keys) == 0 {
-		return nil, "", errors.New("render output missing")
+		return nil, "", apperr.Conflict("render output missing")
 	}
 	return keys, "render-" + r.ID.String(), nil
 }
@@ -142,7 +142,7 @@ func (h *DownloadHandler) resolveKeys(ctx context.Context, id uuid.UUID) ([]stri
 func (h *DownloadHandler) openObject(ctx context.Context, key, filename, rangeHeader string) (*DownloadResult, error) {
 	stream, err := h.storage.GetObjectStream(ctx, h.renderBucket, key, rangeHeader)
 	if err != nil {
-		return nil, errors.New("failed to open render object")
+		return nil, fmt.Errorf("open render object: %w", err)
 	}
 	if stream.ContentType == "" {
 		stream.ContentType = "video/mp4"
@@ -179,7 +179,7 @@ func (h *DownloadHandler) zipObjects(ctx context.Context, keys []string) (*port.
 			}
 			obj, err := h.storage.GetObjectStream(ctx, h.renderBucket, key, "")
 			if err != nil {
-				writeErr = errors.New("failed to open render object")
+				writeErr = fmt.Errorf("open render object: %w", err)
 				return
 			}
 			name := zipEntryName(key, usedNames)

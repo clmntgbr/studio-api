@@ -24,7 +24,7 @@ func dryRunDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-func paginateSQL(t *testing.T, q paginate.PaginateQuery) (string, error) {
+func paginateSQL(t *testing.T, q paginate.Query) (string, error) {
 	t.Helper()
 	scoped, _, err := Paginate(dryRunDB(t).Table("media_file"), q, mediaSortColumns, "created_at")
 	if err != nil {
@@ -43,7 +43,7 @@ func TestPaginate_RejectsUnknownSort(t *testing.T) {
 		"CreatedAt",
 	} {
 		t.Run(sortBy, func(t *testing.T) {
-			_, err := paginateSQL(t, paginate.PaginateQuery{Page: 1, Limit: 20, SortBy: sortBy})
+			_, err := paginateSQL(t, paginate.Query{Page: 1, Limit: 20, SortBy: sortBy})
 			if !errors.Is(err, paginate.ErrInvalidSort) {
 				t.Fatalf("err = %v, want ErrInvalidSort", err)
 			}
@@ -54,12 +54,12 @@ func TestPaginate_RejectsUnknownSort(t *testing.T) {
 func TestPaginate_OrderClause(t *testing.T) {
 	tests := []struct {
 		name    string
-		q       paginate.PaginateQuery
+		q       paginate.Query
 		wantSQL string
 	}{
-		{"default column desc", paginate.PaginateQuery{Page: 1, Limit: 20}, `ORDER BY "created_at" DESC`},
-		{"api name asc", paginate.PaginateQuery{Page: 1, Limit: 20, SortBy: "durationMs", OrderBy: paginate.OrderByAsc}, `ORDER BY "duration_ms" LIMIT`},
-		{"legacy column name", paginate.PaginateQuery{Page: 1, Limit: 20, SortBy: "original_filename", OrderBy: paginate.OrderByDesc}, `ORDER BY "original_filename" DESC`},
+		{"default column desc", paginate.Query{Page: 1, Limit: 20}, `ORDER BY "created_at" DESC`},
+		{"api name asc", paginate.Query{Page: 1, Limit: 20, SortBy: "durationMs", OrderBy: paginate.OrderByAsc}, `ORDER BY "duration_ms" LIMIT`},
+		{"legacy column name", paginate.Query{Page: 1, Limit: 20, SortBy: "original_filename", OrderBy: paginate.OrderByDesc}, `ORDER BY "original_filename" DESC`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

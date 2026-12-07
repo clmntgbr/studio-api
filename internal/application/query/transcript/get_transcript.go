@@ -2,8 +2,8 @@ package transcript
 
 import (
 	"context"
-	"errors"
 
+	"go-api/internal/application/apperr"
 	domaintranscript "go-api/internal/domain/transcript"
 
 	"github.com/google/uuid"
@@ -34,7 +34,7 @@ func (h *GetTranscriptHandler) Handle(ctx context.Context, q GetTranscriptQuery)
 		return nil, err
 	}
 	if tr == nil {
-		return nil, errors.New("transcript not found")
+		return nil, apperr.NotFound("Transcript not found")
 	}
 	words, err := h.repo.ListWords(ctx, tr.ID)
 	if err != nil {

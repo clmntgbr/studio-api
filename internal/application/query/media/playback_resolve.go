@@ -2,8 +2,8 @@ package media
 
 import (
 	"context"
-	"errors"
 
+	"go-api/internal/application/apperr"
 	domainmedia "go-api/internal/domain/media"
 
 	"github.com/google/uuid"
@@ -36,7 +36,7 @@ func resolvePlaybackObject(
 ) (objectKey string, resolvedKind string, err error) {
 	norm := normalizePlaybackKind(kind)
 	if norm == "" {
-		return "", "", errors.New("kind must be proxy, source, or auto")
+		return "", "", apperr.Invalid("kind must be proxy, source, or auto")
 	}
 
 	m, err := media.GetByID(ctx, mediaID)
@@ -71,13 +71,13 @@ func resolvePlaybackObject(
 			return "", "", err
 		}
 		if !ok {
-			return "", "", errors.New("proxy not ready")
+			return "", "", apperr.Invalid("proxy not ready")
 		}
 		return key, playbackKindProxy, nil
 	case playbackKindSource:
 		key, ok := trySource()
 		if !ok {
-			return "", "", errors.New("source not ready")
+			return "", "", apperr.Invalid("source not ready")
 		}
 		return key, playbackKindSource, nil
 	default: // auto
@@ -89,6 +89,6 @@ func resolvePlaybackObject(
 		if key, ok := trySource(); ok {
 			return key, playbackKindSource, nil
 		}
-		return "", "", errors.New("playback not ready")
+		return "", "", apperr.Invalid("playback not ready")
 	}
 }

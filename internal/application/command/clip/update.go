@@ -2,8 +2,9 @@ package clip
 
 import (
 	"context"
-	"errors"
+	"fmt"
 
+	"go-api/internal/application/apperr"
 	mediacmd "go-api/internal/application/command/media"
 	domainclip "go-api/internal/domain/clip"
 	domainmedia "go-api/internal/domain/media"
@@ -60,7 +61,7 @@ func (h *UpdateHandler) Handle(ctx context.Context, cmd UpdateCommand) (*domainc
 		c.SourceEndMs = *cmd.SourceEndMs
 	}
 	if c.SourceEndMs <= c.SourceStartMs {
-		return nil, errors.New("sourceEndMs must be greater than sourceStartMs")
+		return nil, apperr.Invalid("sourceEndMs must be greater than sourceStartMs")
 	}
 	if cmd.Title != nil {
 		c.Title = cmd.Title
@@ -72,7 +73,7 @@ func (h *UpdateHandler) Handle(ctx context.Context, cmd UpdateCommand) (*domainc
 		c.Hashtags = *cmd.Hashtags
 	}
 	if err := h.clips.Update(ctx, c); err != nil {
-		return nil, errors.New("failed to update clip")
+		return nil, fmt.Errorf("update clip: %w", err)
 	}
 	return c, nil
 }

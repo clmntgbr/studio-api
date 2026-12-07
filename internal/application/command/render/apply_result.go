@@ -2,7 +2,7 @@ package render
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"time"
 
 	mediacmd "go-api/internal/application/command/media"
@@ -110,7 +110,7 @@ func (h *ApplyResultHandler) Handle(ctx context.Context, cmd ApplyResultCommand)
 		r.StartedAt = &now
 	}
 	if err := h.renders.Update(ctx, r); err != nil {
-		return errors.New("failed to apply render result")
+		return fmt.Errorf("apply render result: %w", err)
 	}
 	_ = h.syncBatch(ctx, r.BatchID, now)
 	_ = finishRenderStepIfIdle(ctx, h.clock, h.media, h.renders.HasInFlightByMedia, r.MediaFileID, now, "")

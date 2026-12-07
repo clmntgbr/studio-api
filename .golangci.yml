@@ -52,8 +52,6 @@ linters:
           disabled: true
         - name: package-comments
           disabled: true
-        - name: var-naming
-          disabled: true
   exclusions:
     generated: lax
     presets:

@@ -3,7 +3,7 @@ package subtitles
 import (
 	"sort"
 
-	eng "go-api/internal/domain/timeline/engine"
+	"go-api/internal/domain/timeline/engine"
 
 	"github.com/google/uuid"
 )
@@ -26,8 +26,8 @@ type TimedWord struct {
 
 // RemapWords maps source words onto KEEP segments for their media file.
 // Fully cut words are dropped; words straddling a cut are truncated to the keep edge.
-func RemapWords(words []Word, segments []eng.Segment) []TimedWord {
-	byMedia := make(map[uuid.UUID][]eng.Segment)
+func RemapWords(words []Word, segments []engine.Segment) []TimedWord {
+	byMedia := make(map[uuid.UUID][]engine.Segment)
 	for _, s := range segments {
 		byMedia[s.MediaFileID] = append(byMedia[s.MediaFileID], s)
 	}
@@ -46,8 +46,8 @@ func RemapWords(words []Word, segments []eng.Segment) []TimedWord {
 		if len(segs) == 0 {
 			continue
 		}
-		start, startOK := eng.SourceToOutput(w.SourceStartMs, segs)
-		end, endOK := eng.SourceToOutput(w.SourceEndMs, segs)
+		start, startOK := engine.SourceToOutput(w.SourceStartMs, segs)
+		end, endOK := engine.SourceToOutput(w.SourceEndMs, segs)
 
 		if !startOK && !endOK {
 			continue
@@ -83,7 +83,7 @@ func RemapWords(words []Word, segments []eng.Segment) []TimedWord {
 	return out
 }
 
-func snapToNextKeepStart(srcStart, srcEnd int64, segments []eng.Segment) (int64, bool) {
+func snapToNextKeepStart(srcStart, srcEnd int64, segments []engine.Segment) (int64, bool) {
 	for _, s := range segments {
 		if s.SourceEndMs <= srcStart {
 			continue
@@ -95,12 +95,12 @@ func snapToNextKeepStart(srcStart, srcEnd int64, segments []eng.Segment) (int64,
 		if srcStart > src {
 			src = srcStart
 		}
-		return eng.SourceToOutput(src, segments)
+		return engine.SourceToOutput(src, segments)
 	}
 	return 0, false
 }
 
-func snapToPrevKeepEnd(srcStart, srcEnd int64, segments []eng.Segment) (int64, bool) {
+func snapToPrevKeepEnd(srcStart, srcEnd int64, segments []engine.Segment) (int64, bool) {
 	for i := len(segments) - 1; i >= 0; i-- {
 		s := segments[i]
 		if s.SourceStartMs >= srcEnd {
@@ -113,7 +113,7 @@ func snapToPrevKeepEnd(srcStart, srcEnd int64, segments []eng.Segment) (int64, b
 		if srcEnd < src {
 			src = srcEnd
 		}
-		return eng.SourceToOutput(src, segments)
+		return engine.SourceToOutput(src, segments)
 	}
 	return 0, false
 }

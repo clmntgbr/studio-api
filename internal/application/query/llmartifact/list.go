@@ -4,7 +4,7 @@ import (
 	"context"
 
 	mediacmd "go-api/internal/application/command/media"
-	domainllm "go-api/internal/domain/llmartifact"
+	domainllmartifact "go-api/internal/domain/llmartifact"
 	domainmedia "go-api/internal/domain/media"
 
 	"github.com/google/uuid"
@@ -17,15 +17,15 @@ type ListQuery struct {
 }
 
 type ListHandler struct {
-	repo  domainllm.ReadRepository
+	repo  domainllmartifact.ReadRepository
 	media domainmedia.WriteRepository
 }
 
-func NewListHandler(repo domainllm.ReadRepository, media domainmedia.WriteRepository) *ListHandler {
+func NewListHandler(repo domainllmartifact.ReadRepository, media domainmedia.WriteRepository) *ListHandler {
 	return &ListHandler{repo: repo, media: media}
 }
 
-func (h *ListHandler) Handle(ctx context.Context, q ListQuery) ([]domainllm.Artifact, error) {
+func (h *ListHandler) Handle(ctx context.Context, q ListQuery) ([]domainllmartifact.Artifact, error) {
 	if _, err := mediacmd.RequireOwned(ctx, h.media, q.MediaID, q.OwnerUserID); err != nil {
 		return nil, err
 	}

@@ -2,7 +2,7 @@ package media
 
 import (
 	"context"
-	"errors"
+	"fmt"
 
 	domainmedia "go-api/internal/domain/media"
 
@@ -27,7 +27,7 @@ func (h *DeleteMediaHandler) Handle(ctx context.Context, cmd DeleteMediaCommand)
 		return err
 	}
 	if err := h.media.Delete(ctx, cmd.ID); err != nil {
-		return errors.New("failed to delete media")
+		return fmt.Errorf("delete media: %w", err)
 	}
 	return nil
 }

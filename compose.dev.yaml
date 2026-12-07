@@ -81,7 +81,7 @@ services:
   worker:
     <<: *go-dev
     container_name: worker
-    command: ["go", "run", "./cmd/worker"]
+    command: ["go", "run", "./cmd/event-worker"]
     env_file:
       - .env
     environment:

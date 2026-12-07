@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"go-api/internal/application/messaging"
-	"go-api/internal/studio/joberr"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 )
@@ -26,7 +25,7 @@ func TestClassifyDeliveryFailure(t *testing.T) {
 		{name: "permanent to dlq", err: permanent, attempts: 0, maxRetries: 3, want: "dlq"},
 		{name: "retryable under cap", err: retryErr, attempts: 1, maxRetries: 3, want: "retry"},
 		{name: "retryable at cap", err: retryErr, attempts: 3, maxRetries: 3, want: "dlq"},
-		{name: "pipeline retryable", err: joberr.Retryable("X", "y"), attempts: 0, maxRetries: 3, want: "retry"},
+		{name: "wrapped retryable", err: fmt.Errorf("apply result: %w", retryErr), attempts: 0, maxRetries: 3, want: "retry"},
 		{name: "deadline", err: context.DeadlineExceeded, attempts: 0, maxRetries: 3, want: "retry"},
 	}
 	for _, tc := range cases {

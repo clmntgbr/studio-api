@@ -2,10 +2,10 @@ package transcript
 
 import (
 	"context"
-	"errors"
 
+	"go-api/internal/application/apperr"
 	domaintranscript "go-api/internal/domain/transcript"
-	srtexport "go-api/internal/domain/transcript/srt"
+	"go-api/internal/domain/transcript/srt"
 
 	"github.com/google/uuid"
 )
@@ -28,19 +28,19 @@ func (h *GetSRTHandler) Handle(ctx context.Context, q GetSRTQuery) (string, erro
 		return "", err
 	}
 	if tr == nil {
-		return "", errors.New("transcript not found")
+		return "", apperr.NotFound("Transcript not found")
 	}
 	words, err := h.repo.ListWords(ctx, tr.ID)
 	if err != nil {
 		return "", err
 	}
-	items := make([]srtexport.Word, 0, len(words))
+	items := make([]srt.Word, 0, len(words))
 	for _, w := range words {
-		items = append(items, srtexport.Word{
+		items = append(items, srt.Word{
 			Text:          w.Text,
 			SourceStartMs: w.SourceStartMs,
 			SourceEndMs:   w.SourceEndMs,
 		})
 	}
-	return srtexport.ToSRT(items), nil
+	return srt.ToSRT(items), nil
 }

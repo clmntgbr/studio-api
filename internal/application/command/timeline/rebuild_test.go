@@ -8,7 +8,7 @@ import (
 	domaindetection "go-api/internal/domain/detection"
 	domainmedia "go-api/internal/domain/media"
 	domaintimeline "go-api/internal/domain/timeline"
-	eng "go-api/internal/domain/timeline/engine"
+	"go-api/internal/domain/timeline/engine"
 	appclock "go-api/internal/infrastructure/clock"
 
 	"github.com/google/uuid"
@@ -152,26 +152,26 @@ func testMedia(projectID, mediaID uuid.UUID) *domainmedia.MediaFile {
 
 func expectedFingerprint(mediaID uuid.UUID, dets []domaindetection.Detection) string {
 	cfg := domainmedia.DefaultConfiguration(appclock.RealClock{}, mediaID)
-	in := eng.Input{
+	in := engine.Input{
 		MediaID:    mediaID,
 		DurationMs: 10_000,
-		Config: eng.Config{
+		Config: engine.Config{
 			SilenceEnabled:       cfg.SilenceEnabled,
 			SilenceMinDurationMs: cfg.SilenceMinDurationMs,
 			PaddingBeforeMs:      cfg.PaddingBeforeMs,
 			PaddingAfterMs:       cfg.PaddingAfterMs,
 			SpeechMinDurationMs:  cfg.SpeechMinDurationMs,
 			CutContextMs:         cfg.CutContextMs,
-			SponsorsAction:       eng.ActionRemove,
-			AdsAction:            eng.ActionRemove,
+			SponsorsAction:       engine.ActionRemove,
+			AdsAction:            engine.ActionRemove,
 		},
 	}
 	for _, d := range dets {
-		in.Detections = append(in.Detections, eng.Detection{
-			ID: d.ID, Kind: eng.DetectionKind(d.Kind), SourceStartMs: d.SourceStartMs, SourceEndMs: d.SourceEndMs,
+		in.Detections = append(in.Detections, engine.Detection{
+			ID: d.ID, Kind: engine.DetectionKind(d.Kind), SourceStartMs: d.SourceStartMs, SourceEndMs: d.SourceEndMs,
 		})
 	}
-	return eng.Build(in).Fingerprint
+	return engine.Build(in).Fingerprint
 }
 
 func TestRebuildHandler_Handle(t *testing.T) {

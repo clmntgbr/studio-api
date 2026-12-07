@@ -2,9 +2,9 @@ package media
 
 import (
 	"context"
-	"errors"
 	"time"
 
+	"go-api/internal/application/apperr"
 	domaindetection "go-api/internal/domain/detection"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
@@ -89,7 +89,7 @@ func (h *ReanalyzeHandler) Handle(ctx context.Context, cmd ReanalyzeCommand) err
 				return err
 			}
 		default:
-			return errors.New("unsupported reanalyze step")
+			return apperr.Invalid("unsupported reanalyze step")
 		}
 	}
 	return nil
@@ -119,7 +119,7 @@ func (h *ReanalyzeHandler) requeueSilence(ctx context.Context, m *domainmedia.Me
 		return err
 	}
 	if asset == nil || asset.StorageKey == "" {
-		return errors.New("analysis audio not ready")
+		return apperr.Invalid("analysis audio not ready")
 	}
 
 	now := time.Now().UTC()
@@ -316,7 +316,7 @@ func (h *ReanalyzeHandler) requeueLLM(ctx context.Context, m *domainmedia.MediaF
 		return err
 	}
 	if asset == nil || asset.StorageKey == "" {
-		return errors.New("words not ready")
+		return apperr.Invalid("words not ready")
 	}
 	now := time.Now().UTC()
 	step, err := h.media.GetStep(ctx, m.ID, domainmedia.StepLLM)
@@ -360,7 +360,7 @@ func (h *ReanalyzeHandler) requeueScenes(ctx context.Context, m *domainmedia.Med
 		return err
 	}
 	if asset == nil || asset.StorageKey == "" {
-		return errors.New("proxy not ready")
+		return apperr.Invalid("proxy not ready")
 	}
 
 	now := time.Now().UTC()
@@ -401,7 +401,7 @@ func (h *ReanalyzeHandler) requeueReframe(ctx context.Context, m *domainmedia.Me
 		return err
 	}
 	if asset == nil || asset.StorageKey == "" {
-		return errors.New("proxy not ready")
+		return apperr.Invalid("proxy not ready")
 	}
 
 	now := time.Now().UTC()

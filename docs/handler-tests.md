@@ -1,6 +1,6 @@
 # HTTP handler tests
 
-Guide for tests under `internal/interfaces/http/handler/test/`.
+Guide for tests under `internal/transport/http/handler/test/`.
 
 Architecture rules: [`.cursor/rules/architecture.mdc`](../.cursor/rules/architecture.mdc).
 
@@ -25,7 +25,7 @@ Tests are part of the definition of done — not a follow-up task.
 ## Directory layout
 
 ```
-internal/interfaces/http/handler/
+internal/transport/http/handler/
   <resource>_handler.go
   <resource>_ports.go
   <resource>_helpers.go        # optional
@@ -34,7 +34,7 @@ internal/interfaces/http/handler/
     <resource>/                # package: <resource>test
       handler_test.go
       helpers_test.go
-internal/interfaces/http/testutil/
+internal/transport/http/testutil/
   http.go
   fixtures.go
 ```
@@ -43,10 +43,9 @@ internal/interfaces/http/testutil/
 
 | Helper | Usage |
 |--------|--------|
-| `NewTestApp()` | Fiber + `validation.FiberErrorHandler` |
+| `NewTestApp()` | Fiber + `httperr.ErrorHandler` + `validation.StructValidator` |
 | `WithActiveProject(userID, projectID)` | User with active project |
 | `WithUserWithoutProject(userID)` | Authenticated user, no project |
-| `WithLocal(key, value)` | Webhook payload in `c.Locals` |
 | `JSONRequest` | Build JSON requests |
 | `DecodeJSON`, `DecodeJSONMap` | Parse responses |
 
@@ -61,13 +60,13 @@ internal/interfaces/http/testutil/
 ## Coverage
 
 ```bash
-go test ./internal/interfaces/http/handler/test/... -race \
-  -coverpkg=./internal/interfaces/http/handler/... \
+go test ./internal/transport/http/handler/test/... -race \
+  -coverpkg=./internal/transport/http/handler/... \
   -coverprofile=coverage.out
 go tool cover -func=coverage.out
 ```
 
 - CI floor: total handler statement coverage ≥ **95%**
-- Codecov patch: **100%** on `internal/interfaces/http/handler/`
+- Codecov patch: **100%** on `internal/transport/http/handler/`
 
 Local: `make tests`, `make coverage`, `make coverage-html`.

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	domainuser "go-api/internal/domain/user"
+	"go-api/internal/infrastructure/persistence/model"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -37,15 +38,15 @@ func (r *userWriteRepository) Update(ctx context.Context, user *domainuser.User)
 }
 
 func (r *userWriteRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	return DBWithContext(ctx, r.db).Delete(&UserModel{}, id).Error
+	return DBWithContext(ctx, r.db).Delete(&model.UserModel{}, id).Error
 }
 
 func (r *userWriteRepository) DeleteByClerkID(ctx context.Context, clerkID string) error {
-	return DBWithContext(ctx, r.db).Where("clerk_id = ?", clerkID).Delete(&UserModel{}).Error
+	return DBWithContext(ctx, r.db).Where("clerk_id = ?", clerkID).Delete(&model.UserModel{}).Error
 }
 
 func (r *userWriteRepository) GetByClerkID(ctx context.Context, clerkID string) (*domainuser.User, error) {
-	var model UserModel
+	var model model.UserModel
 	err := DBWithContext(ctx, r.db).Where("clerk_id = ?", clerkID).First(&model).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -57,7 +58,7 @@ func (r *userWriteRepository) GetByClerkID(ctx context.Context, clerkID string) 
 }
 
 func (r *userWriteRepository) GetByID(ctx context.Context, id uuid.UUID) (*domainuser.User, error) {
-	var model UserModel
+	var model model.UserModel
 	err := DBWithContext(ctx, r.db).First(&model, "id = ?", id).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

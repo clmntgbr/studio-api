@@ -2,9 +2,10 @@ package media
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"time"
 
+	"go-api/internal/application/apperr"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 
@@ -46,7 +47,7 @@ func NewGetPlaybackHandler(
 
 func (h *GetPlaybackHandler) Handle(ctx context.Context, q PlaybackQuery) (*PlaybackResult, error) {
 	if q.MediaID == uuid.Nil {
-		return nil, errors.New("mediaId is required")
+		return nil, apperr.Invalid("mediaId is required")
 	}
 	key, kind, err := resolvePlaybackObject(ctx, h.media, q.MediaID, q.Kind)
 	if err != nil {
@@ -54,7 +55,7 @@ func (h *GetPlaybackHandler) Handle(ctx context.Context, q PlaybackQuery) (*Play
 	}
 	url, err := h.storage.PresignGetObject(ctx, h.bucket, key, h.expiry, h.publicBase)
 	if err != nil {
-		return nil, errors.New("failed to presign playback")
+		return nil, fmt.Errorf("presign playback: %w", err)
 	}
 	return &PlaybackResult{
 		URL:       url,

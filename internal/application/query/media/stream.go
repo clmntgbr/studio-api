@@ -2,8 +2,9 @@ package media
 
 import (
 	"context"
-	"errors"
+	"fmt"
 
+	"go-api/internal/application/apperr"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 
@@ -37,7 +38,7 @@ func NewGetStreamHandler(
 
 func (h *GetStreamHandler) Handle(ctx context.Context, q StreamQuery) (*StreamResult, error) {
 	if q.MediaID == uuid.Nil {
-		return nil, errors.New("mediaId is required")
+		return nil, apperr.Invalid("mediaId is required")
 	}
 	key, kind, err := resolvePlaybackObject(ctx, h.media, q.MediaID, q.Kind)
 	if err != nil {
@@ -46,7 +47,7 @@ func (h *GetStreamHandler) Handle(ctx context.Context, q StreamQuery) (*StreamRe
 
 	stream, err := h.storage.GetObjectStream(ctx, h.bucket, key, q.RangeHeader)
 	if err != nil {
-		return nil, errors.New("failed to open media object")
+		return nil, fmt.Errorf("open media object: %w", err)
 	}
 	return &StreamResult{Stream: stream, Kind: kind}, nil
 }

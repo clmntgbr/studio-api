@@ -4,14 +4,14 @@ import (
 	"strings"
 	"testing"
 
-	eng "go-api/internal/domain/timeline/engine"
+	"go-api/internal/domain/timeline/engine"
 
 	"github.com/google/uuid"
 )
 
 func TestRemapWords_DropsCutRange(t *testing.T) {
 	mediaID := uuid.New()
-	segs := []eng.Segment{
+	segs := []engine.Segment{
 		{MediaFileID: mediaID, SourceStartMs: 0, SourceEndMs: 1000, OutputStartMs: 0, OutputEndMs: 1000},
 		{MediaFileID: mediaID, SourceStartMs: 3000, SourceEndMs: 5000, OutputStartMs: 1000, OutputEndMs: 3000},
 	}
@@ -34,7 +34,7 @@ func TestRemapWords_DropsCutRange(t *testing.T) {
 
 func TestRemapWords_TruncatesStraddle(t *testing.T) {
 	mediaID := uuid.New()
-	segs := []eng.Segment{
+	segs := []engine.Segment{
 		{MediaFileID: mediaID, SourceStartMs: 0, SourceEndMs: 1000, OutputStartMs: 0, OutputEndMs: 1000},
 	}
 	words := []Word{{MediaFileID: mediaID, Text: "edge", SourceStartMs: 800, SourceEndMs: 1500}}
@@ -47,7 +47,7 @@ func TestRemapWords_TruncatesStraddle(t *testing.T) {
 func TestRemapWords_ScopesByMedia(t *testing.T) {
 	a := uuid.New()
 	b := uuid.New()
-	segs := []eng.Segment{
+	segs := []engine.Segment{
 		{MediaFileID: a, SourceStartMs: 0, SourceEndMs: 1000, OutputStartMs: 0, OutputEndMs: 1000},
 		{MediaFileID: b, SourceStartMs: 0, SourceEndMs: 1000, OutputStartMs: 1000, OutputEndMs: 2000},
 	}

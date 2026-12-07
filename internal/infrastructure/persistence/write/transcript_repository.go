@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	domaintranscript "go-api/internal/domain/transcript"
+	"go-api/internal/infrastructure/persistence/model"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -26,7 +27,7 @@ func (r *transcriptWriteRepository) WithTransaction(ctx context.Context, fn func
 
 func (r *transcriptWriteRepository) Save(ctx context.Context, t *domaintranscript.Transcript) error {
 	db := DBWithContext(ctx, r.db)
-	var existing TranscriptModel
+	var existing model.TranscriptModel
 	err := db.Where("media_file_id = ?", t.MediaFileID).First(&existing).Error
 	if err == nil {
 		t.ID = existing.ID
@@ -45,15 +46,15 @@ func (r *transcriptWriteRepository) Update(ctx context.Context, t *domaintranscr
 
 func (r *transcriptWriteRepository) ReplaceWords(ctx context.Context, transcriptID uuid.UUID, words []domaintranscript.Word) error {
 	db := DBWithContext(ctx, r.db)
-	if err := db.Where("transcript_id = ?", transcriptID).Delete(&TranscriptWordModel{}).Error; err != nil {
+	if err := db.Where("transcript_id = ?", transcriptID).Delete(&model.TranscriptWordModel{}).Error; err != nil {
 		return err
 	}
 	if len(words) == 0 {
 		return nil
 	}
-	models := make([]TranscriptWordModel, 0, len(words))
+	models := make([]model.TranscriptWordModel, 0, len(words))
 	for _, w := range words {
-		models = append(models, TranscriptWordModel{
+		models = append(models, model.TranscriptWordModel{
 			TranscriptID:  transcriptID,
 			WordIndex:     w.WordIndex,
 			Text:          w.Text,
@@ -66,8 +67,8 @@ func (r *transcriptWriteRepository) ReplaceWords(ctx context.Context, transcript
 	return db.Create(&models).Error
 }
 
-func transcriptModelFromDomain(t *domaintranscript.Transcript) *TranscriptModel {
-	return &TranscriptModel{
+func transcriptModelFromDomain(t *domaintranscript.Transcript) *model.TranscriptModel {
+	return &model.TranscriptModel{
 		ID:            t.ID,
 		MediaFileID:   t.MediaFileID,
 		Language:      t.Language,

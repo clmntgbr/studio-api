@@ -24,7 +24,7 @@ Users are provisioned from **Clerk** via webhooks. The API authenticates request
 
 | Layer | Location |
 |-------|----------|
-| HTTP | `internal/interfaces/http/handler/user_handler.go` |
+| HTTP | `internal/transport/http/handler/user_handler.go` |
 | Commands | `internal/application/command/user/` |
 | Queries | `internal/application/query/user/` |
 | Domain | `internal/domain/user/` |
@@ -37,4 +37,4 @@ Users are provisioned from **Clerk** via webhooks. The API authenticates request
 
 ## Tests
 
-`internal/interfaces/http/handler/test/user/`
+`internal/transport/http/handler/test/user/`

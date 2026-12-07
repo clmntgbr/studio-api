@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	domaintimeline "go-api/internal/domain/timeline"
+	"go-api/internal/infrastructure/persistence/model"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -51,17 +52,17 @@ func (r *timelineWriteRepository) Save(ctx context.Context, t *domaintimeline.Ti
 
 func (r *timelineWriteRepository) ReplaceContents(ctx context.Context, t *domaintimeline.Timeline, segments []domaintimeline.Segment, decisions []domaintimeline.Decision) error {
 	db := DBWithContext(ctx, r.db)
-	if err := db.Model(&TimelineModel{}).Where("id = ?", t.ID).Updates(map[string]any{
+	if err := db.Model(&model.TimelineModel{}).Where("id = ?", t.ID).Updates(map[string]any{
 		"fingerprint": t.Fingerprint,
 		"duration_ms": t.DurationMs,
 		"status":      string(t.Status),
 	}).Error; err != nil {
 		return err
 	}
-	if err := db.Where("timeline_id = ?", t.ID).Delete(&TimelineSegmentModel{}).Error; err != nil {
+	if err := db.Where("timeline_id = ?", t.ID).Delete(&model.TimelineSegmentModel{}).Error; err != nil {
 		return err
 	}
-	if err := db.Where("timeline_id = ?", t.ID).Delete(&TimelineDecisionModel{}).Error; err != nil {
+	if err := db.Where("timeline_id = ?", t.ID).Delete(&model.TimelineDecisionModel{}).Error; err != nil {
 		return err
 	}
 	for i := range segments {
@@ -89,7 +90,7 @@ func (r *timelineWriteRepository) Update(ctx context.Context, t *domaintimeline.
 }
 
 func (r *timelineWriteRepository) GetByID(ctx context.Context, id uuid.UUID) (*domaintimeline.Timeline, error) {
-	var model TimelineModel
+	var model model.TimelineModel
 	err := DBWithContext(ctx, r.db).First(&model, "id = ?", id).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -102,7 +103,7 @@ func (r *timelineWriteRepository) GetByID(ctx context.Context, id uuid.UUID) (*d
 
 func (r *timelineWriteRepository) SupersedeDrafts(ctx context.Context, mediaFileID uuid.UUID) error {
 	return DBWithContext(ctx, r.db).
-		Model(&TimelineModel{}).
+		Model(&model.TimelineModel{}).
 		Where("media_file_id = ? AND status = ?", mediaFileID, string(domaintimeline.StatusDraft)).
 		Update("status", string(domaintimeline.StatusSuperseded)).Error
 }
@@ -110,7 +111,7 @@ func (r *timelineWriteRepository) SupersedeDrafts(ctx context.Context, mediaFile
 func (r *timelineWriteRepository) NextVersion(ctx context.Context, mediaFileID uuid.UUID) (int, error) {
 	var max *int
 	err := DBWithContext(ctx, r.db).
-		Model(&TimelineModel{}).
+		Model(&model.TimelineModel{}).
 		Select("MAX(version)").
 		Where("media_file_id = ?", mediaFileID).
 		Scan(&max).Error
@@ -123,8 +124,8 @@ func (r *timelineWriteRepository) NextVersion(ctx context.Context, mediaFileID u
 	return *max + 1, nil
 }
 
-func timelineModelFromDomain(t *domaintimeline.Timeline) *TimelineModel {
-	return &TimelineModel{
+func timelineModelFromDomain(t *domaintimeline.Timeline) *model.TimelineModel {
+	return &model.TimelineModel{
 		ID:          t.ID,
 		MediaFileID: t.MediaFileID,
 		Version:     t.Version,
@@ -136,7 +137,7 @@ func timelineModelFromDomain(t *domaintimeline.Timeline) *TimelineModel {
 	}
 }
 
-func timelineDomainFromModel(t *TimelineModel) *domaintimeline.Timeline {
+func timelineDomainFromModel(t *model.TimelineModel) *domaintimeline.Timeline {
 	return &domaintimeline.Timeline{
 		ID:          t.ID,
 		MediaFileID: t.MediaFileID,
@@ -149,13 +150,13 @@ func timelineDomainFromModel(t *TimelineModel) *domaintimeline.Timeline {
 	}
 }
 
-func timelineSegmentModelFromDomain(s *domaintimeline.Segment) *TimelineSegmentModel {
+func timelineSegmentModelFromDomain(s *domaintimeline.Segment) *model.TimelineSegmentModel {
 	var reason *string
 	if s.RemovedBeforeReason != nil {
 		r := string(*s.RemovedBeforeReason)
 		reason = &r
 	}
-	return &TimelineSegmentModel{
+	return &model.TimelineSegmentModel{
 		ID:                  s.ID,
 		TimelineID:          s.TimelineID,
 		SegmentIndex:        s.SegmentIndex,
@@ -168,8 +169,8 @@ func timelineSegmentModelFromDomain(s *domaintimeline.Segment) *TimelineSegmentM
 	}
 }
 
-func timelineDecisionModelFromDomain(d *domaintimeline.Decision) *TimelineDecisionModel {
-	return &TimelineDecisionModel{
+func timelineDecisionModelFromDomain(d *domaintimeline.Decision) *model.TimelineDecisionModel {
+	return &model.TimelineDecisionModel{
 		TimelineID:  d.TimelineID,
 		DetectionID: d.DetectionID,
 		Action:      string(d.Action),

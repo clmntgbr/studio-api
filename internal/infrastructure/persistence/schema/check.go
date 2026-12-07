@@ -3,9 +3,9 @@ package schema
 import (
 	"fmt"
 
+	"go-api/internal/infrastructure/persistence/model"
 	"go-api/internal/infrastructure/persistence/outbox"
 	"go-api/internal/infrastructure/persistence/processed"
-	"go-api/internal/infrastructure/persistence/write"
 
 	"gorm.io/gorm"
 )
@@ -13,28 +13,28 @@ import (
 // Models lists persistence models that must match the live database schema.
 func Models() []any {
 	return []any{
-		&write.UserModel{},
+		&model.UserModel{},
 		&outbox.OutboxEvent{},
 		&processed.ProcessedEvent{},
-		&write.MediaFileModel{},
-		&write.MediaAssetModel{},
-		&write.MediaConfigurationModel{},
-		&write.ProcessingStepModel{},
-		&write.ProcessingStepRunModel{},
-		&write.TranscriptModel{},
-		&write.TranscriptWordModel{},
-		&write.DetectionModel{},
-		&write.UserOverrideModel{},
-		&write.TimelineModel{},
-		&write.TimelineSegmentModel{},
-		&write.TimelineDecisionModel{},
-		&write.ClipModel{},
-		&write.LLMArtifactModel{},
-		&write.SubtitleStyleModel{},
-		&write.OverlayModel{},
-		&write.OutputPresetModel{},
-		&write.RenderBatchModel{},
-		&write.RenderModel{},
+		&model.MediaFileModel{},
+		&model.MediaAssetModel{},
+		&model.MediaConfigurationModel{},
+		&model.ProcessingStepModel{},
+		&model.ProcessingStepRunModel{},
+		&model.TranscriptModel{},
+		&model.TranscriptWordModel{},
+		&model.DetectionModel{},
+		&model.UserOverrideModel{},
+		&model.TimelineModel{},
+		&model.TimelineSegmentModel{},
+		&model.TimelineDecisionModel{},
+		&model.ClipModel{},
+		&model.LLMArtifactModel{},
+		&model.SubtitleStyleModel{},
+		&model.OverlayModel{},
+		&model.OutputPresetModel{},
+		&model.RenderBatchModel{},
+		&model.RenderModel{},
 	}
 }
 

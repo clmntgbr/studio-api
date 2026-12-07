@@ -17,10 +17,10 @@ func NewUserGateway(secretKey string) *UserGateway {
 	return &UserGateway{}
 }
 
-func (g *UserGateway) Get(ctx context.Context, clerkID string) (port.ClerkUser, error) {
+func (g *UserGateway) Get(ctx context.Context, clerkID string) (port.IdentityUser, error) {
 	clerkUser, err := clerkuser.Get(ctx, clerkID)
 	if err != nil {
-		return port.ClerkUser{}, errors.New("failed to get user")
+		return port.IdentityUser{}, errors.New("failed to get user")
 	}
 
 	firstName := ""
@@ -44,7 +44,7 @@ func (g *UserGateway) Get(ctx context.Context, clerkID string) (port.ClerkUser, 
 		email = clerkUser.EmailAddresses[0].EmailAddress
 	}
 
-	return port.ClerkUser{
+	return port.IdentityUser{
 		ID:        clerkUser.ID,
 		FirstName: firstName,
 		LastName:  lastName,

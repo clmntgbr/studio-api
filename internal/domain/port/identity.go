@@ -6,7 +6,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type ClerkUser struct {
+// IdentityUser is a user as the identity provider (Clerk) describes it.
+type IdentityUser struct {
 	ID        string
 	FirstName string
 	LastName  string
@@ -14,8 +15,9 @@ type ClerkUser struct {
 	Banned    bool
 }
 
-type ClerkUserFetcher interface {
-	Get(ctx context.Context, clerkID string) (ClerkUser, error)
+// IdentityProvider fetches users from the external identity provider.
+type IdentityProvider interface {
+	Get(ctx context.Context, clerkID string) (IdentityUser, error)
 }
 
 type TokenKeyProvider interface {

@@ -3,7 +3,7 @@ package subtitles
 import (
 	"encoding/json"
 
-	domainstyle "go-api/internal/domain/subtitlestyle"
+	domainsubtitlestyle "go-api/internal/domain/subtitlestyle"
 )
 
 type styleSettings struct {
@@ -17,7 +17,7 @@ type styleSettings struct {
 }
 
 // FromDomain maps a persisted subtitle style onto the generator Style.
-func FromDomain(s *domainstyle.Style) Style {
+func FromDomain(s *domainsubtitlestyle.Style) Style {
 	out := DefaultStyle()
 	if s == nil {
 		return out

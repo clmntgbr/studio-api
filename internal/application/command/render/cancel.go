@@ -2,7 +2,7 @@ package render
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"time"
 
 	mediacmd "go-api/internal/application/command/media"
@@ -42,7 +42,7 @@ func (h *CancelHandler) Handle(ctx context.Context, cmd CancelCommand) (*domainr
 	r.Status = domainrender.StatusCancelled
 	r.CompletedAt = &now
 	if err := h.renders.Update(ctx, r); err != nil {
-		return nil, errors.New("failed to cancel render")
+		return nil, fmt.Errorf("cancel render: %w", err)
 	}
 	_ = syncBatchStatus(ctx, h.renders, r.BatchID, now)
 	if h.media != nil && r.MediaFileID != uuid.Nil {

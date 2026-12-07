@@ -1,29 +1,29 @@
 package di
 
 import (
-	"log"
+	"fmt"
 
-	authcmd "go-api/internal/application/command/auth"
+	"go-api/internal/application/auth"
 	clipcmd "go-api/internal/application/command/clip"
-	detectioncmd "go-api/internal/application/command/detection"
-	identitycmd "go-api/internal/application/command/identity"
 	mediacmd "go-api/internal/application/command/media"
+	overridecmd "go-api/internal/application/command/override"
 	rendercmd "go-api/internal/application/command/render"
 	subtitlestylecmd "go-api/internal/application/command/subtitlestyle"
 	timelinecmd "go-api/internal/application/command/timeline"
 	usercmd "go-api/internal/application/command/user"
-	queryclip "go-api/internal/application/query/clip"
-	querydetection "go-api/internal/application/query/detection"
-	queryllm "go-api/internal/application/query/llmartifact"
-	querymedia "go-api/internal/application/query/media"
-	queryoutputpreset "go-api/internal/application/query/outputpreset"
-	queryrender "go-api/internal/application/query/render"
-	querysubtitlestyle "go-api/internal/application/query/subtitlestyle"
-	querytimeline "go-api/internal/application/query/timeline"
-	querytranscript "go-api/internal/application/query/transcript"
-	queryuser "go-api/internal/application/query/user"
+	clipquery "go-api/internal/application/query/clip"
+	detectionquery "go-api/internal/application/query/detection"
+	identityquery "go-api/internal/application/query/identity"
+	llmartifactquery "go-api/internal/application/query/llmartifact"
+	mediaquery "go-api/internal/application/query/media"
+	outputpresetquery "go-api/internal/application/query/outputpreset"
+	renderquery "go-api/internal/application/query/render"
+	subtitlestylequery "go-api/internal/application/query/subtitlestyle"
+	timelinequery "go-api/internal/application/query/timeline"
+	transcriptquery "go-api/internal/application/query/transcript"
+	userquery "go-api/internal/application/query/user"
 	"go-api/internal/infrastructure/centrifugo"
-	infraClerk "go-api/internal/infrastructure/clerk"
+	clerkinfra "go-api/internal/infrastructure/clerk"
 	appclock "go-api/internal/infrastructure/clock"
 	"go-api/internal/infrastructure/config"
 	"go-api/internal/infrastructure/messaging/studiojobs"
@@ -32,8 +32,8 @@ import (
 	"go-api/internal/infrastructure/persistence/read"
 	"go-api/internal/infrastructure/persistence/write"
 	s3store "go-api/internal/infrastructure/storage/s3"
-	httphandler "go-api/internal/interfaces/http/handler"
-	"go-api/internal/interfaces/http/middleware"
+	httphandler "go-api/internal/transport/http/handler"
+	"go-api/internal/transport/http/middleware"
 
 	"gorm.io/gorm"
 )
@@ -56,12 +56,15 @@ type Container struct {
 	OutputPresetHandler    *httphandler.OutputPresetHandler
 	RenderHandler          *httphandler.RenderHandler
 	ClipHandler            *httphandler.ClipHandler
+	LLMArtifactHandler     *httphandler.LLMArtifactHandler
 }
 
-func NewContainer(db *gorm.DB, env *config.Config) *Container {
-	jwksProvider, err := infraClerk.NewJWKSProvider(env)
+// NewContainer wires the dependencies. It fails instead of exiting so main
+// decides how to report startup errors.
+func NewContainer(db *gorm.DB, env *config.Config) (*Container, error) {
+	jwksProvider, err := clerkinfra.NewJWKSProvider(env.ClerkFrontendAPI)
 	if err != nil {
-		log.Fatalf("failed to create JWKS provider: %v", err)
+		return nil, fmt.Errorf("create JWKS provider: %w", err)
 	}
 
 	userWriteRepo := write.NewUserWriteRepository(db)
@@ -84,12 +87,12 @@ func NewContainer(db *gorm.DB, env *config.Config) *Container {
 		SecretKey: env.S3SecretKey,
 	})
 	if err != nil {
-		log.Fatalf("failed to create s3 client: %v", err)
+		return nil, fmt.Errorf("create s3 client: %w", err)
 	}
 
 	jobPublisher, err := studiojobs.NewPublisher(env.RabbitMQURL)
 	if err != nil {
-		log.Fatalf("failed to create job publisher: %v", err)
+		return nil, fmt.Errorf("create job publisher: %w", err)
 	}
 
 	sysClock := appclock.RealClock{}
@@ -97,9 +100,9 @@ func NewContainer(db *gorm.DB, env *config.Config) *Container {
 	updateUserHandler := usercmd.NewUpdateUserHandler(userWriteRepo, outboxRepo, sysClock)
 	getUserByExternalIDHandler := usercmd.NewGetUserByExternalIDHandler(userWriteRepo)
 	deleteUserByExternalIDHandler := usercmd.NewDeleteUserByExternalIDHandler(userWriteRepo, outboxRepo, sysClock)
-	validateTokenHandler := authcmd.NewValidateTokenHandler(jwksProvider, userWriteRepo)
-	fetchUserHandler := identitycmd.NewFetchUserHandler(infraClerk.NewUserGateway(env.ClerkSecretKey))
-	getUserByIDHandler := queryuser.NewGetUserByIDHandler(userReadRepo)
+	validateTokenHandler := auth.NewValidateTokenHandler(jwksProvider, userWriteRepo)
+	fetchUserHandler := identityquery.NewFetchUserHandler(clerkinfra.NewUserGateway(env.ClerkSecretKey))
+	getUserByIDHandler := userquery.NewGetUserByIDHandler(userReadRepo)
 
 	initiateUploadHandler := mediacmd.NewInitiateUploadHandler(
 		mediaWriteRepo, outboxRepo, storage, env.S3BucketMedia, env.S3PublicEndpoint, sysClock,
@@ -107,39 +110,39 @@ func NewContainer(db *gorm.DB, env *config.Config) *Container {
 	presignPartsHandler := mediacmd.NewPresignPartsHandler(mediaWriteRepo, storage, env.S3BucketMedia, env.S3PublicEndpoint)
 	markSourceReadyHandler := mediacmd.NewMarkSourceReadyHandler(mediaWriteRepo, outboxRepo, sysClock)
 	completeUploadHandler := mediacmd.NewCompleteUploadHandler(mediaWriteRepo, storage, env.S3BucketMedia, markSourceReadyHandler)
-	fromURLHandler := mediacmd.NewFromURLHandler(mediaWriteRepo, outboxRepo, jobPublisher, netguard.NewValidator(), sysClock)
+	fromURLHandler := mediacmd.NewFromURLHandler(write.NewTxManager(db), mediaWriteRepo, outboxRepo, jobPublisher, netguard.NewValidator(), sysClock)
 	deleteMediaHandler := mediacmd.NewDeleteMediaHandler(mediaWriteRepo)
-	getMediaHandler := querymedia.NewGetMediaHandler(mediaReadRepo)
-	listMediaHandler := querymedia.NewListMediaHandler(mediaReadRepo)
+	getMediaHandler := mediaquery.NewGetMediaHandler(mediaReadRepo)
+	listMediaHandler := mediaquery.NewListMediaHandler(mediaReadRepo)
 	updateConfigHandler := mediacmd.NewUpdateConfigurationHandler(mediaWriteRepo, sysClock)
-	getConfigHandler := querymedia.NewGetConfigurationHandler(mediaReadRepo)
+	getConfigHandler := mediaquery.NewGetConfigurationHandler(mediaReadRepo)
 	reanalyzeHandler := mediacmd.NewReanalyzeHandler(mediaWriteRepo, detectionWriteRepo, outboxRepo, jobPublisher, sysClock)
-	listStepRunsHandler := querymedia.NewListStepRunsHandler(mediaReadRepo)
-	getPlaybackHandler := querymedia.NewGetPlaybackHandler(mediaWriteRepo, storage, env.S3BucketMedia, env.S3PublicEndpoint)
-	getStreamHandler := querymedia.NewGetStreamHandler(mediaWriteRepo, storage, env.S3BucketMedia)
-	listDetectionsHandler := querydetection.NewListDetectionsHandler(detectionReadRepo)
-	createOverrideHandler := detectioncmd.NewCreateOverrideHandler(mediaWriteRepo, detectionWriteRepo, outboxRepo, sysClock)
-	deleteOverrideHandler := detectioncmd.NewDeleteOverrideHandler(mediaWriteRepo, detectionWriteRepo, detectionReadRepo, outboxRepo, sysClock)
-	getTranscriptHandler := querytranscript.NewGetTranscriptHandler(transcriptReadRepo)
-	getTranscriptSRTHandler := querytranscript.NewGetSRTHandler(transcriptReadRepo)
+	listStepRunsHandler := mediaquery.NewListStepRunsHandler(mediaReadRepo)
+	getPlaybackHandler := mediaquery.NewGetPlaybackHandler(mediaWriteRepo, storage, env.S3BucketMedia, env.S3PublicEndpoint)
+	getStreamHandler := mediaquery.NewGetStreamHandler(mediaWriteRepo, storage, env.S3BucketMedia)
+	listDetectionsHandler := detectionquery.NewListDetectionsHandler(detectionReadRepo)
+	createOverrideHandler := overridecmd.NewCreateHandler(mediaWriteRepo, detectionWriteRepo, outboxRepo, sysClock)
+	deleteOverrideHandler := overridecmd.NewDeleteHandler(mediaWriteRepo, detectionWriteRepo, detectionReadRepo, outboxRepo, sysClock)
+	getTranscriptHandler := transcriptquery.NewGetTranscriptHandler(transcriptReadRepo)
+	getTranscriptSRTHandler := transcriptquery.NewGetSRTHandler(transcriptReadRepo)
 
 	previewTimeline := timelinecmd.NewPreviewHandler(mediaWriteRepo, mediaReadRepo, detectionReadRepo, sysClock)
 	validateTimeline := timelinecmd.NewValidateHandler(timelineWriteRepo, timelineReadRepo, mediaWriteRepo, sysClock)
-	getTimeline := querytimeline.NewGetTimelineHandler(timelineReadRepo, mediaWriteRepo)
-	listTimelineVersions := querytimeline.NewListVersionsHandler(timelineReadRepo, mediaWriteRepo)
-	getSubtitles := querytimeline.NewGetSubtitlesHandler(timelineReadRepo, subtitleStyleWriteRepo, transcriptReadRepo, mediaWriteRepo)
-	getExport := querytimeline.NewGetExportHandler(timelineReadRepo, mediaWriteRepo)
+	getTimeline := timelinequery.NewGetTimelineHandler(timelineReadRepo, mediaWriteRepo)
+	listTimelineVersions := timelinequery.NewListVersionsHandler(timelineReadRepo, mediaWriteRepo)
+	getSubtitles := timelinequery.NewGetSubtitlesHandler(timelineReadRepo, subtitleStyleWriteRepo, transcriptReadRepo, mediaWriteRepo)
+	getExport := timelinequery.NewGetExportHandler(timelineReadRepo, mediaWriteRepo)
 
 	createSubtitleStyle := subtitlestylecmd.NewCreateHandler(subtitleStyleWriteRepo, sysClock)
 	updateSubtitleStyle := subtitlestylecmd.NewUpdateHandler(subtitleStyleWriteRepo)
 	deleteSubtitleStyle := subtitlestylecmd.NewDeleteHandler(subtitleStyleWriteRepo)
-	getSubtitleStyle := querysubtitlestyle.NewGetHandler(subtitleStyleReadRepo)
-	listSubtitleStyles := querysubtitlestyle.NewListHandler(subtitleStyleReadRepo)
+	getSubtitleStyle := subtitlestylequery.NewGetHandler(subtitleStyleReadRepo)
+	listSubtitleStyles := subtitlestylequery.NewListHandler(subtitleStyleReadRepo)
 
 	outputPresetReadRepo := read.NewOutputPresetReadRepository(db)
 	renderWriteRepo := write.NewRenderWriteRepository(db)
 	renderReadRepo := read.NewRenderReadRepository(db)
-	listOutputPresets := queryoutputpreset.NewListHandler(outputPresetReadRepo)
+	listOutputPresets := outputpresetquery.NewListHandler(outputPresetReadRepo)
 	clipWriteRepo := write.NewClipWriteRepository(db)
 	clipReadRepo := read.NewClipReadRepository(db)
 	createRender := rendercmd.NewCreateHandler(
@@ -156,21 +159,21 @@ func NewContainer(db *gorm.DB, env *config.Config) *Container {
 	)
 	createRenderBatch := rendercmd.NewCreateBatchHandler(createRender)
 	cancelRender := rendercmd.NewCancelHandler(renderWriteRepo, renderReadRepo, mediaWriteRepo, sysClock)
-	getRender := queryrender.NewGetHandler(renderReadRepo, mediaWriteRepo)
-	listRenders := queryrender.NewListHandler(renderReadRepo, mediaWriteRepo)
-	downloadRender := queryrender.NewDownloadHandler(renderReadRepo, mediaWriteRepo, storage, env.S3BucketRenders)
+	getRender := renderquery.NewGetHandler(renderReadRepo, mediaWriteRepo)
+	listRenders := renderquery.NewListHandler(renderReadRepo, mediaWriteRepo)
+	downloadRender := renderquery.NewDownloadHandler(renderReadRepo, mediaWriteRepo, storage, env.S3BucketRenders)
 
 	llmArtifactReadRepo := read.NewLLMArtifactReadRepository(db)
-	listClips := queryclip.NewListHandler(clipReadRepo, mediaWriteRepo)
-	getClip := queryclip.NewGetHandler(clipReadRepo, mediaWriteRepo)
+	listClips := clipquery.NewListHandler(clipReadRepo, mediaWriteRepo)
+	getClip := clipquery.NewGetHandler(clipReadRepo, mediaWriteRepo)
 	createClip := clipcmd.NewCreateHandler(clipWriteRepo, mediaWriteRepo, sysClock)
 	updateClip := clipcmd.NewUpdateHandler(clipWriteRepo, clipReadRepo, mediaWriteRepo)
 	analyzeClips := clipcmd.NewAnalyzeHandler(mediaWriteRepo, jobPublisher, sysClock)
-	listLLMArtifacts := queryllm.NewListHandler(llmArtifactReadRepo, mediaWriteRepo)
+	listLLMArtifacts := llmartifactquery.NewListHandler(llmArtifactReadRepo, mediaWriteRepo)
 
 	userWebhookMiddleware, err := middleware.NewUserWebhookMiddleware(env.ClerkWebhookSecret)
 	if err != nil {
-		log.Fatalf("invalid CLERK_WEBHOOK_SECRET: %v", err)
+		return nil, fmt.Errorf("invalid CLERK_WEBHOOK_SECRET: %w", err)
 	}
 
 	return &Container{
@@ -190,7 +193,7 @@ func NewContainer(db *gorm.DB, env *config.Config) *Container {
 		MinioWebhookMiddleware: middleware.NewMinioWebhookMiddleware(env.MinioWebhookSecret),
 		MinioWebhookHandler:    httphandler.NewMinioWebhookHandler(markSourceReadyHandler, env.S3BucketMedia),
 		UserHandler:            httphandler.NewUserHandler(getUserByIDHandler),
-		RealtimeHandler:        httphandler.NewRealtimeHandler(centrifugo.NewConnectionInfoCreator(env, mediaReadRepo)),
+		RealtimeHandler:        httphandler.NewRealtimeHandler(centrifugo.NewConnectionInfoCreator(centrifugoOptions(env), mediaReadRepo)),
 		MediaHandler: httphandler.NewMediaHandler(
 			initiateUploadHandler,
 			presignPartsHandler,
@@ -232,14 +235,23 @@ func NewContainer(db *gorm.DB, env *config.Config) *Container {
 			listRenders,
 			downloadRender,
 		),
+		LLMArtifactHandler: httphandler.NewLLMArtifactHandler(listLLMArtifacts),
 		ClipHandler: httphandler.NewClipHandler(
 			listClips,
 			createClip,
 			updateClip,
 			analyzeClips,
-			listLLMArtifacts,
 			getClip,
 			createRender,
 		),
+	}, nil
+}
+
+func centrifugoOptions(env *config.Config) centrifugo.Options {
+	return centrifugo.Options{
+		APIURL:      env.CentrifugoURL,
+		APIKey:      env.CentrifugoAPIKey,
+		TokenSecret: env.CentrifugoTokenSecret,
+		PublicWSURL: env.CentrifugoPublicWSURL,
 	}
 }

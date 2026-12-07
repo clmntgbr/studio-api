@@ -3,6 +3,7 @@ package timeline
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	mediacmd "go-api/internal/application/command/media"
 	domainmedia "go-api/internal/domain/media"
@@ -48,7 +49,7 @@ func (h *ValidateHandler) Handle(ctx context.Context, cmd ValidateCommand) (*dom
 	}
 	head.Validate(h.clock)
 	if err := h.timelines.Update(ctx, head); err != nil {
-		return nil, errors.New("failed to validate timeline")
+		return nil, fmt.Errorf("validate timeline: %w", err)
 	}
 	return head, nil
 }

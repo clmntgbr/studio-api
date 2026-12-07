@@ -2,8 +2,8 @@ package media
 
 import (
 	"context"
-	"errors"
 
+	"go-api/internal/application/apperr"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 
@@ -11,10 +11,10 @@ import (
 )
 
 // ErrMediaNotReady is returned when a mutation requires ready/rendering status.
-var ErrMediaNotReady = errors.New("media is not ready")
+var ErrMediaNotReady = apperr.Conflict("media is not ready")
 
 // ErrMediaNotEditable is returned when timeline/config edits require status=ready.
-var ErrMediaNotEditable = errors.New("media is not editable")
+var ErrMediaNotEditable = apperr.Conflict("media is not editable")
 
 // stepDone reports whether a step is finished for the ready gate.
 func stepDone(status domainmedia.StepStatus) bool {
@@ -84,7 +84,9 @@ func tryMarkMediaReady(ctx context.Context, clk port.Clock, repo domainmedia.Wri
 		}
 	}
 
-	m.MarkReady(clk)
+	if err := m.MarkReady(clk); err != nil {
+		return err
+	}
 	return repo.WithTransaction(ctx, func(txCtx context.Context) error {
 		// Render is on-demand but the step row must always exist for the Steps UI.
 		if err := EnsurePendingStep(txCtx, clk, repo, mediaID, domainmedia.StepRender); err != nil {
@@ -109,7 +111,9 @@ func MarkMediaProcessing(ctx context.Context, clk port.Clock, repo domainmedia.W
 	if m.Status != domainmedia.StatusReady && m.Status != domainmedia.StatusRendering {
 		return nil
 	}
-	m.MarkProcessing(clk)
+	if err := m.MarkProcessing(clk); err != nil {
+		return err
+	}
 	return repo.Update(ctx, m)
 }
 
@@ -125,7 +129,9 @@ func MarkMediaRendering(ctx context.Context, clk port.Clock, repo domainmedia.Wr
 	if m.Status != domainmedia.StatusReady {
 		return ErrMediaNotReady
 	}
-	m.MarkRendering(clk)
+	if err := m.MarkRendering(clk); err != nil {
+		return err
+	}
 	return repo.Update(ctx, m)
 }
 
@@ -151,6 +157,8 @@ func ReturnMediaToReadyIfIdle(
 	if m.Status != domainmedia.StatusRendering {
 		return nil
 	}
-	m.ReturnToReady(clk)
+	if err := m.ReturnToReady(clk); err != nil {
+		return err
+	}
 	return mediaRepo.Update(ctx, m)
 }

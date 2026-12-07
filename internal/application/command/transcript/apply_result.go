@@ -2,7 +2,7 @@ package transcript
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"time"
 
 	mediacmd "go-api/internal/application/command/media"
@@ -123,7 +123,7 @@ func (h *ApplyResultHandler) Handle(ctx context.Context, cmd ApplyResultCommand)
 		return h.outbox.StoreEvents(txCtx, m.PullEvents())
 	})
 	if err != nil {
-		return errors.New("failed to apply transcript result")
+		return fmt.Errorf("apply transcript result: %w", err)
 	}
 	return mediacmd.TryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

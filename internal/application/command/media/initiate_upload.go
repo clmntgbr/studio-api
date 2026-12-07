@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"go-api/internal/application/apperr"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 
@@ -55,7 +56,7 @@ func NewInitiateUploadHandler(
 
 func (h *InitiateUploadHandler) Handle(ctx context.Context, cmd InitiateUploadCommand) (*InitiateUploadResult, error) {
 	if cmd.Filename == "" {
-		return nil, errors.New("filename is required")
+		return nil, apperr.Invalid("filename is required")
 	}
 	if cmd.PartCount <= 0 {
 		cmd.PartCount = 1
@@ -97,12 +98,12 @@ func (h *InitiateUploadHandler) Handle(ctx context.Context, cmd InitiateUploadCo
 		return h.outbox.StoreEvents(txCtx, m.PullEvents())
 	})
 	if err != nil {
-		return nil, errors.New("failed to create media")
+		return nil, fmt.Errorf("create media: %w", err)
 	}
 
 	uploadID, err = h.storage.CreateMultipartUpload(ctx, h.bucket, key, cmd.MimeType)
 	if err != nil {
-		return nil, errors.New("failed to initiate multipart upload")
+		return nil, fmt.Errorf("initiate multipart upload: %w", err)
 	}
 
 	parts := make([]int32, 0, cmd.PartCount)
@@ -112,7 +113,7 @@ func (h *InitiateUploadHandler) Handle(ctx context.Context, cmd InitiateUploadCo
 	urls, err := h.storage.PresignUploadParts(ctx, h.bucket, key, uploadID, parts, 0, h.public)
 	if err != nil {
 		_ = h.storage.AbortMultipartUpload(ctx, h.bucket, key, uploadID)
-		return nil, errors.New("failed to presign upload parts")
+		return nil, fmt.Errorf("presign upload parts: %w", err)
 	}
 
 	return &InitiateUploadResult{

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
+	"time"
 
 	"go-api/internal/application/messaging"
 	"go-api/internal/application/registry"
@@ -19,12 +21,12 @@ const defaultMaxRetries = 3
 type Consumer struct {
 	channel     *amqp.Channel
 	topology    Topology
-	registry    *registry.HandlerRegistry
+	registry    *registry.Registry
 	concurrency int
 	maxRetries  int
 }
 
-func NewConsumer(conn *Connection, reg *registry.HandlerRegistry, concurrency, maxRetries int) *Consumer {
+func NewConsumer(conn *Connection, reg *registry.Registry, concurrency, maxRetries int) *Consumer {
 	if concurrency <= 0 {
 		concurrency = 1
 	}
@@ -58,6 +60,8 @@ func (c *Consumer) Start(ctx context.Context) error {
 	)
 
 	sem := make(chan struct{}, c.concurrency)
+	var wg sync.WaitGroup
+	defer wg.Wait() // let in-flight handlers ack/nack before the channel closes
 	for {
 		select {
 		case <-ctx.Done():
@@ -67,8 +71,15 @@ func (c *Consumer) Start(ctx context.Context) error {
 			if !ok {
 				return nil
 			}
-			sem <- struct{}{}
+			select {
+			case <-ctx.Done():
+				slog.Info("rabbitmq consumer stopped")
+				return nil
+			case sem <- struct{}{}:
+			}
+			wg.Add(1)
 			go func(m amqp.Delivery) {
+				defer wg.Done()
 				defer func() { <-sem }()
 				c.handleDelivery(ctx, m)
 			}(msg)
@@ -80,7 +91,7 @@ func (c *Consumer) handleDelivery(ctx context.Context, m amqp.Delivery) {
 	var envelope port.EventEnvelope
 	if err := json.Unmarshal(m.Body, &envelope); err != nil {
 		slog.Error("invalid event envelope", "err", err)
-		c.sendToDLQ(m, "invalid_envelope")
+		c.sendToDLQ(ctx, m, "invalid_envelope")
 		_ = m.Ack(false)
 		return
 	}
@@ -100,7 +111,7 @@ func (c *Consumer) handleDelivery(ctx context.Context, m amqp.Delivery) {
 			"attempts", attempts,
 			"err", err,
 		)
-		c.sendToDLQ(m, "handler_failed")
+		c.sendToDLQ(ctx, m, "handler_failed")
 		_ = m.Ack(false)
 		return
 	}
@@ -115,7 +126,14 @@ func (c *Consumer) handleDelivery(ctx context.Context, m amqp.Delivery) {
 	_ = m.Nack(false, false)
 }
 
-func (c *Consumer) sendToDLQ(m amqp.Delivery, reason string) {
+// dlqPublishTimeout bounds the DLQ publish. The context is detached from
+// cancellation so a shutdown does not drop a message we are about to ack.
+const dlqPublishTimeout = 5 * time.Second
+
+func (c *Consumer) sendToDLQ(ctx context.Context, m amqp.Delivery, reason string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dlqPublishTimeout)
+	defer cancel()
+
 	headers := amqp.Table{}
 	for k, v := range m.Headers {
 		headers[k] = v
@@ -123,7 +141,7 @@ func (c *Consumer) sendToDLQ(m amqp.Delivery, reason string) {
 	headers["x-dlq-reason"] = reason
 
 	err := c.channel.PublishWithContext(
-		context.Background(),
+		ctx,
 		c.topology.DLX,
 		"dlq",
 		false,

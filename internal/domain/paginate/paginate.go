@@ -1,9 +1,7 @@
+// Package paginate describes a page request on a listing.
 package paginate
 
-import (
-	"errors"
-	"math"
-)
+import "errors"
 
 const (
 	OrderByAsc   = "asc"
@@ -15,34 +13,17 @@ const (
 // ErrInvalidSort is returned when sortBy is not one of the fields a listing allows.
 var ErrInvalidSort = errors.New("invalid sort field")
 
-type PaginateQuery struct {
-	Page    int    `query:"page" validate:"omitempty,min=1"`
-	Limit   int    `query:"limit" validate:"omitempty,min=1,max=200"`
-	SortBy  string `query:"sortBy" validate:"omitempty,max=64"`
-	OrderBy string `query:"orderBy" validate:"omitempty,oneof=asc desc"`
-	Search  string `query:"search" validate:"omitempty,max=200"`
+// Query is a page request: 1-based page, page size, optional sort and search.
+type Query struct {
+	Page    int
+	Limit   int
+	SortBy  string
+	OrderBy string
+	Search  string
 }
 
-type PaginateResponse struct {
-	Total      int `json:"total"`
-	Page       int `json:"page"`
-	Limit      int `json:"limit"`
-	TotalPages int `json:"totalPages"`
-	Members    any `json:"members"`
-}
-
-func NewPaginateResponse(members any, total int, query PaginateQuery) PaginateResponse {
-	totalPages := int(math.Ceil(float64(total) / float64(query.Limit)))
-	return PaginateResponse{
-		Members:    members,
-		Total:      total,
-		Page:       query.Page,
-		Limit:      query.Limit,
-		TotalPages: totalPages,
-	}
-}
-
-func (p *PaginateQuery) Normalize() {
+// Normalize applies defaults and bounds.
+func (p *Query) Normalize() {
 	if p.Page <= 0 {
 		p.Page = 1
 	}
@@ -57,6 +38,7 @@ func (p *PaginateQuery) Normalize() {
 	}
 }
 
-func (p *PaginateQuery) Offset() int {
+// Offset is the number of rows to skip.
+func (p *Query) Offset() int {
 	return (p.Page - 1) * p.Limit
 }

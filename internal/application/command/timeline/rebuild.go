@@ -8,7 +8,7 @@ import (
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 	domaintimeline "go-api/internal/domain/timeline"
-	eng "go-api/internal/domain/timeline/engine"
+	"go-api/internal/domain/timeline/engine"
 
 	"github.com/google/uuid"
 )
@@ -36,20 +36,20 @@ func NewRebuildHandler(
 	return &RebuildHandler{media: media, detections: detections, timelines: timelines, timelineR: timelineR, clock: clock}
 }
 
-func (h *RebuildHandler) Handle(ctx context.Context, cmd RebuildCommand) (*domaintimeline.Timeline, eng.Output, error) {
+func (h *RebuildHandler) Handle(ctx context.Context, cmd RebuildCommand) (*domaintimeline.Timeline, engine.Output, error) {
 	// Worker detections.updated passes OwnerUserID=uuid.Nil — use GetByID, not RequireOwned.
 	m, err := mediacmd.LoadMedia(ctx, h.media, cmd.MediaID, cmd.OwnerUserID)
 	if err != nil {
-		return nil, eng.Output{}, err
+		return nil, engine.Output{}, err
 	}
 	out, err := buildForMedia(ctx, h.clock, h.media, h.detections, m)
 	if err != nil {
-		return nil, eng.Output{}, err
+		return nil, engine.Output{}, err
 	}
 
 	head, err := h.timelineR.FindHeadByMedia(ctx, cmd.MediaID)
 	if err != nil {
-		return nil, eng.Output{}, err
+		return nil, engine.Output{}, err
 	}
 	if head != nil && head.Fingerprint == out.Fingerprint {
 		return head, out, nil
@@ -64,7 +64,7 @@ func (h *RebuildHandler) Handle(ctx context.Context, cmd RebuildCommand) (*domai
 			return h.timelines.Save(txCtx, t, segments, decisions)
 		})
 		if err != nil {
-			return nil, eng.Output{}, err
+			return nil, engine.Output{}, err
 		}
 		return t, out, nil
 	}
@@ -76,12 +76,12 @@ func (h *RebuildHandler) Handle(ctx context.Context, cmd RebuildCommand) (*domai
 		return h.timelines.ReplaceContents(txCtx, head, segments, decisions)
 	})
 	if err != nil {
-		return nil, eng.Output{}, err
+		return nil, engine.Output{}, err
 	}
 	return head, out, nil
 }
 
-func mapSegments(out eng.Output) []domaintimeline.Segment {
+func mapSegments(out engine.Output) []domaintimeline.Segment {
 	segments := make([]domaintimeline.Segment, 0, len(out.Segments))
 	for _, s := range out.Segments {
 		var reason *domaintimeline.CutReason
@@ -103,7 +103,7 @@ func mapSegments(out eng.Output) []domaintimeline.Segment {
 	return segments
 }
 
-func mapDecisions(out eng.Output) []domaintimeline.Decision {
+func mapDecisions(out engine.Output) []domaintimeline.Decision {
 	decisions := make([]domaintimeline.Decision, 0, len(out.Decisions))
 	for _, d := range out.Decisions {
 		decisions = append(decisions, domaintimeline.Decision{

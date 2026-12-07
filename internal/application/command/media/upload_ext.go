@@ -1,14 +1,15 @@
 package media
 
 import (
-	"errors"
 	"path/filepath"
 	"strings"
+
+	"go-api/internal/application/apperr"
 )
 
 var (
 	// ErrInvalidUploadExtension is returned when the client filename extension is not allowed.
-	ErrInvalidUploadExtension = errors.New("invalid file extension")
+	ErrInvalidUploadExtension = apperr.Invalid("Invalid file extension")
 )
 
 var allowedUploadExtensions = map[string]struct{}{
