@@ -19,7 +19,6 @@ import (
 	"go-api/internal/domain/render/mastersplit"
 	"go-api/internal/domain/render/renderplan"
 	domaintimeline "go-api/internal/domain/timeline"
-	"go-api/internal/domain/timeline/engine"
 
 	"github.com/google/uuid"
 )
@@ -199,22 +198,9 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 		}
 	}
 
-	workSegs := segments
-	if clip != nil {
-		window := engine.ContinuousClip(clip.MediaFileID, clip.SourceStartMs, clip.SourceEndMs)
-		if len(window) == 0 {
-			return nil, apperr.NotFound("clip has no overlapping timeline segments")
-		}
-		workSegs = make([]domaintimeline.Segment, 0, len(window))
-		for _, s := range window {
-			workSegs = append(workSegs, domaintimeline.Segment{
-				MediaFileID:   s.MediaFileID,
-				SourceStartMs: s.SourceStartMs,
-				SourceEndMs:   s.SourceEndMs,
-				OutputStartMs: s.OutputStartMs,
-				OutputEndMs:   s.OutputEndMs,
-			})
-		}
+	workSegs, err := clipWorkSegments(segments, clip)
+	if err != nil {
+		return nil, err
 	}
 
 	var cropPathKey *string

@@ -2,8 +2,8 @@ package engine
 
 import "github.com/google/uuid"
 
-// ContinuousClip is a single unbroken source window for viral clip encodes.
-// Unlike ClipWindow it does not apply silence KEEP cuts (shorts keep natural pacing).
+// ContinuousClip is a single unbroken source window (no KEEP cuts).
+// Prefer ClipWindow for encodes that should match the cleaned timeline.
 func ContinuousClip(mediaID uuid.UUID, clipStartMs, clipEndMs int64) []Segment {
 	if clipEndMs <= clipStartMs {
 		return nil

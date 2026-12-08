@@ -101,8 +101,8 @@ func (h *GetSubtitlesHandler) Handle(ctx context.Context, q GetSubtitlesQuery) (
 		})
 	}
 	if q.ClipMediaID != nil && q.ClipStartMs != nil && q.ClipEndMs != nil {
-		// Match clip encode: continuous source window (not silence KEEP cuts).
-		engSegs = engine.ContinuousClip(*q.ClipMediaID, *q.ClipStartMs, *q.ClipEndMs)
+		// Match clip encode: KEEP timeline cuts (silences / fillers / …) inside the clip window.
+		engSegs = engine.ClipWindow(engSegs, *q.ClipMediaID, *q.ClipStartMs, *q.ClipEndMs)
 		if len(engSegs) == 0 {
 			return "", "", apperr.NotFound("clip has no overlapping timeline segments")
 		}

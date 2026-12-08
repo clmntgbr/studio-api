@@ -174,7 +174,7 @@ func (p *Publisher) PublishRenderJob(ctx context.Context, renderID string, plan 
 func (p *Publisher) PublishTextJob(ctx context.Context, mediaID, wordsKey string, opts port.TextJobOptions) error {
 	// Empty language = auto (no forced locale).
 	if opts.DetectionLevel == "" {
-		opts.DetectionLevel = "standard"
+		opts.DetectionLevel = "aggressive"
 	}
 	attempt := opts.Attempt
 	if attempt < 1 {

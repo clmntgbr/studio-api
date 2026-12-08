@@ -109,10 +109,10 @@ type interval struct {
 func Build(in Input) Output {
 	cfg := in.Config
 	if cfg.SilenceMinDurationMs <= 0 {
-		cfg.SilenceMinDurationMs = 700
+		cfg.SilenceMinDurationMs = 300
 	}
 	if cfg.SpeechMinDurationMs <= 0 {
-		cfg.SpeechMinDurationMs = 800
+		cfg.SpeechMinDurationMs = 300
 	}
 
 	decisions := make([]Decision, 0, len(in.Detections))

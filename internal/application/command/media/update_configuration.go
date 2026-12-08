@@ -101,6 +101,9 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 			return nil, apperr.Invalid("thresholdMode must be auto or manual")
 		}
 		cfg.ThresholdMode = mode
+		if mode == "auto" {
+			cfg.SilenceThresholdDB = nil
+		}
 	}
 	if cmd.SilenceThresholdDB != nil {
 		cfg.SilenceThresholdDB = cmd.SilenceThresholdDB
@@ -108,10 +111,10 @@ func (h *UpdateConfigurationHandler) Handle(ctx context.Context, cmd UpdateConfi
 	if cmd.DetectionLevel != nil {
 		level := *cmd.DetectionLevel
 		switch level {
-		case "gentle", "standard", "aggressive":
+		case "gentle", "standard", "aggressive", "very_aggressive":
 			cfg.DetectionLevel = level
 		default:
-			return nil, apperr.Invalid("detectionLevel must be gentle, standard or aggressive")
+			return nil, apperr.Invalid("detectionLevel must be gentle, standard, aggressive or very_aggressive")
 		}
 	}
 	if cmd.SilenceMinDurationMs != nil {

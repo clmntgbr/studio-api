@@ -438,12 +438,12 @@ func DefaultConfiguration(clk port.Clock, mediaFileID uuid.UUID) *Configuration 
 		MediaFileID:          mediaFileID,
 		SilenceEnabled:       true,
 		ThresholdMode:        "auto",
-		DetectionLevel:       "standard",
-		SilenceMinDurationMs: 700,
-		PaddingBeforeMs:      120,
+		DetectionLevel:       "aggressive",
+		SilenceMinDurationMs: 300,
+		PaddingBeforeMs:      50,
 		PaddingAfterMs:       200,
-		SpeechMinDurationMs:  800,
-		CutContextMs:         5000,
+		SpeechMinDurationMs:  300,
+		CutContextMs:         250,
 		FillersEnabled:       false,
 		RepetitionsEnabled:   false,
 		FalseStartsEnabled:   false,
@@ -462,12 +462,15 @@ func DefaultConfiguration(clk port.Clock, mediaFileID uuid.UUID) *Configuration 
 }
 
 // NoiseFloorOffsetDb returns the auto-mode offset above measured noise floor.
+// Higher offset → higher silence threshold → more intervals detected.
 func (c *Configuration) NoiseFloorOffsetDb() float64 {
 	switch c.DetectionLevel {
 	case "gentle":
 		return 6
 	case "standard":
-		return 9
+		return 10
+	case "very_aggressive":
+		return 16
 	default:
 		return 12 // aggressive
 	}

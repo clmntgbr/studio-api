@@ -245,7 +245,7 @@ type updateConfigurationBody struct {
 	SilenceEnabled       *bool    `json:"silenceEnabled"`
 	ThresholdMode        *string  `json:"thresholdMode" validate:"omitempty,oneof=auto manual"`
 	SilenceThresholdDB   *float64 `json:"silenceThresholdDb"`
-	DetectionLevel       *string  `json:"detectionLevel" validate:"omitempty,oneof=gentle standard aggressive"`
+	DetectionLevel       *string  `json:"detectionLevel" validate:"omitempty,oneof=gentle standard aggressive very_aggressive"`
 	SilenceMinDurationMs *int     `json:"silenceMinDurationMs" validate:"omitempty,min=0"`
 	PaddingBeforeMs      *int     `json:"paddingBeforeMs" validate:"omitempty,min=0"`
 	PaddingAfterMs       *int     `json:"paddingAfterMs" validate:"omitempty,min=0"`
