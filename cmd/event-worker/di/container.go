@@ -66,10 +66,20 @@ func NewContainer(db *gorm.DB, env *config.Config) (*Container, error) {
 	detectionWriteRepo := write.NewDetectionWriteRepository(db)
 	detectionReadRepo := read.NewDetectionReadRepository(db)
 	transcriptWriteRepo := write.NewTranscriptWriteRepository(db)
+	transcriptReadRepo := read.NewTranscriptReadRepository(db)
 	timelineWriteRepo := write.NewTimelineWriteRepository(db)
 	timelineReadRepo := read.NewTimelineReadRepository(db)
 	sysClock := appclock.RealClock{}
-	rebuildTimeline := timelinecmd.NewRebuildHandler(txManager, mediaWriteRepo, detectionReadRepo, timelineWriteRepo, timelineReadRepo, sysClock)
+	rebuildTimeline := timelinecmd.NewRebuildHandler(
+		txManager,
+		mediaWriteRepo,
+		detectionReadRepo,
+		transcriptReadRepo,
+		timelineWriteRepo,
+		timelineReadRepo,
+		sysClock,
+	)
+	rebuildTimelineOnEvent := mediaevent.NewRebuildTimelineHandler(rebuildTimeline, realtimePublisher)
 
 	jobPublisher, err := studiojobs.NewPublisher(env.RabbitMQURL)
 	if err != nil {
@@ -135,10 +145,15 @@ func NewContainer(db *gorm.DB, env *config.Config) (*Container, error) {
 	reg.Register(domainmedia.EventTypeMediaDetectionsUpdated, dedup.With(
 		dedupRepo,
 		"rebuild_timeline_on_detections_updated",
-		mediaevent.NewRebuildTimelineHandler(rebuildTimeline, realtimePublisher).OnDetectionsUpdated,
+		rebuildTimelineOnEvent.OnDetectionsUpdated,
 	))
 	reg.Register(domainmedia.EventTypeMediaTranscribed, dedup.With(
 		dedupRepo, "publish_media_transcribed_realtime", publishMediaRealtime.OnTranscribed,
+	))
+	reg.Register(domainmedia.EventTypeMediaTranscribed, dedup.With(
+		dedupRepo,
+		"rebuild_timeline_on_transcribed",
+		rebuildTimelineOnEvent.OnTranscribed,
 	))
 	reg.Register(domainmedia.EventTypeMediaTranscribed, dedup.With(
 		dedupRepo,

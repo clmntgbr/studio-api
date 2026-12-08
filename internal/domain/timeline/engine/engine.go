@@ -67,12 +67,22 @@ type Config struct {
 	AdsAction      Action
 }
 
+// SpeechSpan is a timed spoken interval (usually a transcript word) in source ms.
+// Silence cuts never remove these ranges — ASR heard speech even when volume is low.
+type SpeechSpan struct {
+	StartMs int64
+	EndMs   int64
+}
+
+const speechProtectPadMs int64 = 80
+
 type Input struct {
-	MediaID    uuid.UUID
-	DurationMs int64
-	Detections []Detection
-	Overrides  []Override
-	Config     Config
+	MediaID     uuid.UUID
+	DurationMs  int64
+	Detections  []Detection
+	Overrides   []Override
+	SpeechSpans []SpeechSpan
+	Config      Config
 }
 
 type Decision struct {
@@ -161,6 +171,20 @@ func Build(in Input) Output {
 		if ov.Action == ActionKeep && ov.Kind == nil {
 			protected = append(protected, interval{start: ov.SourceStartMs, end: ov.SourceEndMs})
 		}
+	}
+	// Transcript words: aggressive silence often eats quiet speech — keep those spans.
+	for _, sp := range in.SpeechSpans {
+		if sp.EndMs <= sp.StartMs {
+			continue
+		}
+		start := sp.StartMs - speechProtectPadMs
+		if start < 0 {
+			start = 0
+		}
+		protected = append(protected, interval{
+			start: start,
+			end:   sp.EndMs + speechProtectPadMs,
+		})
 	}
 	remove = subtractProtected(mergeIntervals(remove), protected)
 
@@ -454,6 +478,17 @@ func fingerprint(in Input, decisions []Decision, segments []Segment) string {
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "media=%s|dur=%d|", in.MediaID, in.DurationMs)
 	_, _ = fmt.Fprintf(h, "cfg=%v|%d|%d|%d|%d|%d|", in.Config.SilenceEnabled, in.Config.SilenceMinDurationMs, in.Config.PaddingBeforeMs, in.Config.PaddingAfterMs, in.Config.SpeechMinDurationMs, in.Config.CutContextMs)
+	spans := append([]SpeechSpan(nil), in.SpeechSpans...)
+	sort.Slice(spans, func(i, j int) bool {
+		if spans[i].StartMs == spans[j].StartMs {
+			return spans[i].EndMs < spans[j].EndMs
+		}
+		return spans[i].StartMs < spans[j].StartMs
+	})
+	_, _ = fmt.Fprintf(h, "speech=%d|", len(spans))
+	for _, sp := range spans {
+		_, _ = fmt.Fprintf(h, "w=%d:%d|", sp.StartMs, sp.EndMs)
+	}
 	dets := append([]Detection(nil), in.Detections...)
 	sort.Slice(dets, func(i, j int) bool { return dets[i].ID.String() < dets[j].ID.String() })
 	for _, d := range dets {

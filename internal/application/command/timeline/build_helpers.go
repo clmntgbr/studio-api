@@ -8,6 +8,7 @@ import (
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 	"go-api/internal/domain/timeline/engine"
+	domaintranscript "go-api/internal/domain/transcript"
 )
 
 func buildForMedia(
@@ -15,6 +16,7 @@ func buildForMedia(
 	clk port.Clock,
 	media domainmedia.WriteRepository,
 	detections domaindetection.ReadRepository,
+	transcripts domaintranscript.ReadRepository,
 	m *domainmedia.MediaFile,
 ) (engine.Output, error) {
 	if m.DurationMs == nil || *m.DurationMs <= 0 {
@@ -72,6 +74,27 @@ func buildForMedia(
 			SourceStartMs: o.SourceStartMs,
 			SourceEndMs:   o.SourceEndMs,
 		})
+	}
+	if transcripts != nil {
+		tr, err := transcripts.FindByMediaID(ctx, m.ID)
+		if err != nil {
+			return engine.Output{}, err
+		}
+		if tr != nil {
+			words, err := transcripts.ListWords(ctx, tr.ID)
+			if err != nil {
+				return engine.Output{}, err
+			}
+			for _, w := range words {
+				if w.SourceEndMs <= w.SourceStartMs {
+					continue
+				}
+				in.SpeechSpans = append(in.SpeechSpans, engine.SpeechSpan{
+					StartMs: w.SourceStartMs,
+					EndMs:   w.SourceEndMs,
+				})
+			}
+		}
 	}
 	return engine.Build(in), nil
 }

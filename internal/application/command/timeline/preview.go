@@ -9,6 +9,7 @@ import (
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
 	"go-api/internal/domain/timeline/engine"
+	domaintranscript "go-api/internal/domain/transcript"
 
 	"github.com/google/uuid"
 )
@@ -23,19 +24,27 @@ type PreviewResult struct {
 }
 
 type PreviewHandler struct {
-	media      domainmedia.WriteRepository
-	mediaRead  domainmedia.ReadRepository
-	detections domaindetection.ReadRepository
-	clock      port.Clock
+	media       domainmedia.WriteRepository
+	mediaRead   domainmedia.ReadRepository
+	detections  domaindetection.ReadRepository
+	transcripts domaintranscript.ReadRepository
+	clock       port.Clock
 }
 
 func NewPreviewHandler(
 	media domainmedia.WriteRepository,
 	mediaRead domainmedia.ReadRepository,
 	detections domaindetection.ReadRepository,
+	transcripts domaintranscript.ReadRepository,
 	clock port.Clock,
 ) *PreviewHandler {
-	return &PreviewHandler{media: media, mediaRead: mediaRead, detections: detections, clock: clock}
+	return &PreviewHandler{
+		media:       media,
+		mediaRead:   mediaRead,
+		detections:  detections,
+		transcripts: transcripts,
+		clock:       clock,
+	}
 }
 
 func (h *PreviewHandler) Handle(ctx context.Context, cmd PreviewCommand) (*PreviewResult, error) {
@@ -49,7 +58,7 @@ func (h *PreviewHandler) Handle(ctx context.Context, cmd PreviewCommand) (*Previ
 	if !m.Editable() {
 		return nil, mediacmd.ErrMediaNotEditable
 	}
-	out, err := buildForMedia(ctx, h.clock, h.media, h.detections, m)
+	out, err := buildForMedia(ctx, h.clock, h.media, h.detections, h.transcripts, m)
 	if err != nil {
 		return nil, err
 	}

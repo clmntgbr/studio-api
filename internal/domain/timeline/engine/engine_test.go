@@ -126,3 +126,40 @@ func TestBuild_ShortSilenceIgnored(t *testing.T) {
 		t.Fatalf("segments=%#v dur=%d", out.Segments, out.DurationMs)
 	}
 }
+
+func TestBuild_SpeechSpansProtectQuietWordsFromSilence(t *testing.T) {
+	// Aggressive silence covers 2s..8s, but transcript has words at 4s..6s.
+	out := Build(Input{
+		MediaID:    uuid.New(),
+		DurationMs: 10_000,
+		Detections: []Detection{{
+			ID: uuid.New(), Kind: KindSilence, SourceStartMs: 2000, SourceEndMs: 8000,
+		}},
+		SpeechSpans: []SpeechSpan{
+			{StartMs: 4000, EndMs: 4500},
+			{StartMs: 5000, EndMs: 6000},
+		},
+		Config: Config{
+			SilenceEnabled:       true,
+			SilenceMinDurationMs: 500,
+			PaddingBeforeMs:      0,
+			PaddingAfterMs:       0,
+			SpeechMinDurationMs:  100,
+			CutContextMs:         0,
+		},
+	})
+	// Protected speech (~3920..6080 with pad) splits the silence cut.
+	if len(out.Segments) < 3 {
+		t.Fatalf("expected speech island kept, segments=%#v", out.Segments)
+	}
+	var hasSpeechIsland bool
+	for _, s := range out.Segments {
+		if s.SourceStartMs <= 4000 && s.SourceEndMs >= 6000 {
+			hasSpeechIsland = true
+			break
+		}
+	}
+	if !hasSpeechIsland {
+		t.Fatalf("speech island missing: %#v", out.Segments)
+	}
+}

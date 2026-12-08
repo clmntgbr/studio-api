@@ -9,6 +9,7 @@ import (
 	"go-api/internal/domain/port"
 	domaintimeline "go-api/internal/domain/timeline"
 	"go-api/internal/domain/timeline/engine"
+	domaintranscript "go-api/internal/domain/transcript"
 
 	"github.com/google/uuid"
 )
@@ -19,23 +20,33 @@ type RebuildCommand struct {
 }
 
 type RebuildHandler struct {
-	tx         port.TxManager
-	media      domainmedia.WriteRepository
-	detections domaindetection.ReadRepository
-	timelines  domaintimeline.WriteRepository
-	timelineR  domaintimeline.ReadRepository
-	clock      port.Clock
+	tx          port.TxManager
+	media       domainmedia.WriteRepository
+	detections  domaindetection.ReadRepository
+	transcripts domaintranscript.ReadRepository
+	timelines   domaintimeline.WriteRepository
+	timelineR   domaintimeline.ReadRepository
+	clock       port.Clock
 }
 
 func NewRebuildHandler(
 	tx port.TxManager,
 	media domainmedia.WriteRepository,
 	detections domaindetection.ReadRepository,
+	transcripts domaintranscript.ReadRepository,
 	timelines domaintimeline.WriteRepository,
 	timelineR domaintimeline.ReadRepository,
 	clock port.Clock,
 ) *RebuildHandler {
-	return &RebuildHandler{tx: tx, media: media, detections: detections, timelines: timelines, timelineR: timelineR, clock: clock}
+	return &RebuildHandler{
+		tx:          tx,
+		media:       media,
+		detections:  detections,
+		transcripts: transcripts,
+		timelines:   timelines,
+		timelineR:   timelineR,
+		clock:       clock,
+	}
 }
 
 func (h *RebuildHandler) Handle(ctx context.Context, cmd RebuildCommand) (*domaintimeline.Timeline, engine.Output, error) {
@@ -44,7 +55,7 @@ func (h *RebuildHandler) Handle(ctx context.Context, cmd RebuildCommand) (*domai
 	if err != nil {
 		return nil, engine.Output{}, err
 	}
-	out, err := buildForMedia(ctx, h.clock, h.media, h.detections, m)
+	out, err := buildForMedia(ctx, h.clock, h.media, h.detections, h.transcripts, m)
 	if err != nil {
 		return nil, engine.Output{}, err
 	}

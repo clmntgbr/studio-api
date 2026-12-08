@@ -127,7 +127,7 @@ func NewContainer(db *gorm.DB, env *config.Config) (*Container, error) {
 	getTranscriptHandler := transcriptquery.NewGetTranscriptHandler(transcriptReadRepo)
 	getTranscriptSRTHandler := transcriptquery.NewGetSRTHandler(transcriptReadRepo)
 
-	previewTimeline := timelinecmd.NewPreviewHandler(mediaWriteRepo, mediaReadRepo, detectionReadRepo, sysClock)
+	previewTimeline := timelinecmd.NewPreviewHandler(mediaWriteRepo, mediaReadRepo, detectionReadRepo, transcriptReadRepo, sysClock)
 	validateTimeline := timelinecmd.NewValidateHandler(timelineWriteRepo, timelineReadRepo, mediaWriteRepo, sysClock)
 	getTimeline := timelinequery.NewGetTimelineHandler(timelineReadRepo, mediaWriteRepo)
 	listTimelineVersions := timelinequery.NewListVersionsHandler(timelineReadRepo, mediaWriteRepo)
