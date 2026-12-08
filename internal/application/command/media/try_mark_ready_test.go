@@ -142,6 +142,9 @@ func TestTryMarkMediaReady_ReadyWithoutTextWhenDisabled(t *testing.T) {
 	if repo.media.Status != domainmedia.StatusReady {
 		t.Fatalf("status=%s want ready", repo.media.Status)
 	}
+	if _, ok := repo.steps[domainmedia.StepRender]; ok {
+		t.Fatal("render step must not be created until Ship/Render")
+	}
 }
 
 func TestTryMarkMediaReady_WaitsForLLM(t *testing.T) {

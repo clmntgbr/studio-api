@@ -32,7 +32,8 @@ func TextDetectionEnabled(cfg *domainmedia.Configuration) bool {
 }
 
 // requiredStepsForReady lists pipeline steps that must finish before media becomes editable.
-// Excludes render / reframe / scenes (on-demand). Text is only required when enabled in config.
+// Excludes render / reframe / scenes (created only when the user starts that work).
+// Text is only required when enabled in config.
 func requiredStepsForReady(m *domainmedia.MediaFile, textEnabled bool) []domainmedia.StepKind {
 	required := []domainmedia.StepKind{
 		domainmedia.StepProbe,
@@ -88,10 +89,7 @@ func tryMarkMediaReady(ctx context.Context, tx port.TxManager, clk port.Clock, r
 		return err
 	}
 	return tx.WithinTx(ctx, func(txCtx context.Context) error {
-		// Render is on-demand but the step row must always exist for the Steps UI.
-		if err := EnsurePendingStep(txCtx, clk, repo, mediaID, domainmedia.StepRender); err != nil {
-			return err
-		}
+		// Render step is created only when the user clicks Ship/Render.
 		if err := repo.Update(txCtx, m); err != nil {
 			return err
 		}

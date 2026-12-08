@@ -57,7 +57,6 @@ func (h *FromURLHandler) Handle(ctx context.Context, cmd FromURLCommand) (*domai
 	m := domainmedia.NewFromURL(h.clock, cmd.OwnerUserID, cmd.URL, 0)
 	cfg := domainmedia.DefaultConfiguration(h.clock, m.ID)
 	step := domainmedia.NewProcessingStep(h.clock, m.ID, domainmedia.StepFetch)
-	renderStep := domainmedia.NewProcessingStep(h.clock, m.ID, domainmedia.StepRender)
 
 	err := h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		if err := h.media.Save(txCtx, m); err != nil {
@@ -67,9 +66,6 @@ func (h *FromURLHandler) Handle(ctx context.Context, cmd FromURLCommand) (*domai
 			return err
 		}
 		if err := h.media.SaveStep(txCtx, step); err != nil {
-			return err
-		}
-		if err := h.media.SaveStep(txCtx, renderStep); err != nil {
 			return err
 		}
 		return h.outbox.StoreEvents(txCtx, m.PullEvents())
