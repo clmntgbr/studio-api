@@ -7,7 +7,6 @@ import (
 )
 
 type WriteRepository interface {
-	WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error
 	Save(ctx context.Context, t *Timeline, segments []Segment, decisions []Decision) error
 	// ReplaceContents updates the timeline row and replaces all segments/decisions.
 	ReplaceContents(ctx context.Context, t *Timeline, segments []Segment, decisions []Decision) error

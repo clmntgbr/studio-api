@@ -47,7 +47,6 @@ type StepStore interface {
 // WriteRepository is the full write side. New use cases should depend on the
 // smaller interfaces above (and port.TxManager for transactions) instead.
 type WriteRepository interface {
-	WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error
 	Store
 	AssetStore
 	ConfigStore

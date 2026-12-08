@@ -21,6 +21,7 @@ type CreateCommand struct {
 }
 
 type CreateHandler struct {
+	tx         port.TxManager
 	media      domainmedia.WriteRepository
 	detections domaindetection.WriteRepository
 	outbox     port.OutboxRepository
@@ -28,12 +29,13 @@ type CreateHandler struct {
 }
 
 func NewCreateHandler(
+	tx port.TxManager,
 	media domainmedia.WriteRepository,
 	detections domaindetection.WriteRepository,
 	outbox port.OutboxRepository,
 	clock port.Clock,
 ) *CreateHandler {
-	return &CreateHandler{media: media, detections: detections, outbox: outbox, clock: clock}
+	return &CreateHandler{tx: tx, media: media, detections: detections, outbox: outbox, clock: clock}
 }
 
 func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domaindetection.Override, error) {
@@ -72,7 +74,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domaind
 	}
 	m.RecordDetectionsUpdated(h.clock, eventKind)
 
-	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err = h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		if err := h.detections.SaveOverride(txCtx, o); err != nil {
 			return err
 		}

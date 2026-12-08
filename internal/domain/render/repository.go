@@ -7,7 +7,6 @@ import (
 )
 
 type WriteRepository interface {
-	WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error
 	SaveBatch(ctx context.Context, b *Batch) error
 	UpdateBatch(ctx context.Context, b *Batch) error
 	GetBatchByID(ctx context.Context, id uuid.UUID) (*Batch, error)

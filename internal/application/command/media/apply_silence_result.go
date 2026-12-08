@@ -23,6 +23,7 @@ type ApplySilenceResultCommand struct {
 }
 
 type ApplySilenceResultHandler struct {
+	tx         port.TxManager
 	media      domainmedia.WriteRepository
 	detections domaindetection.WriteRepository
 	outbox     port.OutboxRepository
@@ -30,18 +31,19 @@ type ApplySilenceResultHandler struct {
 }
 
 func NewApplySilenceResultHandler(
+	tx port.TxManager,
 	media domainmedia.WriteRepository,
 	detections domaindetection.WriteRepository,
 	outbox port.OutboxRepository,
 	clock port.Clock,
 ) *ApplySilenceResultHandler {
-	return &ApplySilenceResultHandler{media: media, detections: detections, outbox: outbox, clock: clock}
+	return &ApplySilenceResultHandler{tx: tx, media: media, detections: detections, outbox: outbox, clock: clock}
 }
 
 func (h *ApplySilenceResultHandler) Handle(ctx context.Context, cmd ApplySilenceResultCommand) error {
 	now := time.Now().UTC()
 
-	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err := h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		m, err := h.media.GetByIDForUpdate(txCtx, cmd.MediaID)
 		if err != nil {
 			return err
@@ -98,5 +100,5 @@ func (h *ApplySilenceResultHandler) Handle(ctx context.Context, cmd ApplySilence
 	if err != nil {
 		return fmt.Errorf("apply silence result: %w", err)
 	}
-	return tryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
+	return tryMarkMediaReady(ctx, h.tx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

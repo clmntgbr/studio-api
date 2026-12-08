@@ -52,6 +52,7 @@ type ApplyLLMResultCommand struct {
 }
 
 type ApplyLLMResultHandler struct {
+	tx         port.TxManager
 	media      domainmedia.WriteRepository
 	detections domaindetection.WriteRepository
 	artifacts  domainllmartifact.WriteRepository
@@ -61,6 +62,7 @@ type ApplyLLMResultHandler struct {
 }
 
 func NewApplyLLMResultHandler(
+	tx port.TxManager,
 	media domainmedia.WriteRepository,
 	detections domaindetection.WriteRepository,
 	artifacts domainllmartifact.WriteRepository,
@@ -69,6 +71,7 @@ func NewApplyLLMResultHandler(
 	clock port.Clock,
 ) *ApplyLLMResultHandler {
 	return &ApplyLLMResultHandler{
+		tx:         tx,
 		media:      media,
 		detections: detections,
 		artifacts:  artifacts,
@@ -89,7 +92,7 @@ func (h *ApplyLLMResultHandler) Handle(ctx context.Context, cmd ApplyLLMResultCo
 		provider = "unknown"
 	}
 
-	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err := h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		m, err := h.media.GetByIDForUpdate(txCtx, cmd.MediaID)
 		if err != nil {
 			return err
@@ -188,5 +191,5 @@ func (h *ApplyLLMResultHandler) Handle(ctx context.Context, cmd ApplyLLMResultCo
 	if err != nil {
 		return fmt.Errorf("apply llm result: %w", err)
 	}
-	return mediacmd.TryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
+	return mediacmd.TryMarkMediaReady(ctx, h.tx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

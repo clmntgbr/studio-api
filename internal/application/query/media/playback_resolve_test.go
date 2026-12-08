@@ -14,9 +14,6 @@ type fakeMediaPlayback struct {
 	proxy *domainmedia.Asset
 }
 
-func (f *fakeMediaPlayback) WithTransaction(context.Context, func(context.Context) error) error {
-	panic("unused")
-}
 func (f *fakeMediaPlayback) Save(context.Context, *domainmedia.MediaFile) error { panic("unused") }
 func (f *fakeMediaPlayback) Update(context.Context, *domainmedia.MediaFile) error {
 	panic("unused")

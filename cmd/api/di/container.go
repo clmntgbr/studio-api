@@ -67,6 +67,7 @@ func NewContainer(db *gorm.DB, env *config.Config) (*Container, error) {
 		return nil, fmt.Errorf("create JWKS provider: %w", err)
 	}
 
+	txManager := write.NewTxManager(db)
 	userWriteRepo := write.NewUserWriteRepository(db)
 	userReadRepo := read.NewUserReadRepository(db)
 	outboxRepo := outbox.NewRepository(db)
@@ -96,33 +97,33 @@ func NewContainer(db *gorm.DB, env *config.Config) (*Container, error) {
 	}
 
 	sysClock := appclock.RealClock{}
-	createUserHandler := usercmd.NewCreateUserHandler(userWriteRepo, outboxRepo, sysClock)
-	updateUserHandler := usercmd.NewUpdateUserHandler(userWriteRepo, outboxRepo, sysClock)
+	createUserHandler := usercmd.NewCreateUserHandler(txManager, userWriteRepo, outboxRepo, sysClock)
+	updateUserHandler := usercmd.NewUpdateUserHandler(txManager, userWriteRepo, outboxRepo, sysClock)
 	getUserByExternalIDHandler := usercmd.NewGetUserByExternalIDHandler(userWriteRepo)
-	deleteUserByExternalIDHandler := usercmd.NewDeleteUserByExternalIDHandler(userWriteRepo, outboxRepo, sysClock)
+	deleteUserByExternalIDHandler := usercmd.NewDeleteUserByExternalIDHandler(txManager, userWriteRepo, outboxRepo, sysClock)
 	validateTokenHandler := auth.NewValidateTokenHandler(jwksProvider, userWriteRepo)
 	fetchUserHandler := identityquery.NewFetchUserHandler(clerkinfra.NewUserGateway(env.ClerkSecretKey))
 	getUserByIDHandler := userquery.NewGetUserByIDHandler(userReadRepo)
 
 	initiateUploadHandler := mediacmd.NewInitiateUploadHandler(
-		mediaWriteRepo, outboxRepo, storage, env.S3BucketMedia, env.S3PublicEndpoint, sysClock,
+		txManager, mediaWriteRepo, outboxRepo, storage, env.S3BucketMedia, env.S3PublicEndpoint, sysClock,
 	)
 	presignPartsHandler := mediacmd.NewPresignPartsHandler(mediaWriteRepo, storage, env.S3BucketMedia, env.S3PublicEndpoint)
-	markSourceReadyHandler := mediacmd.NewMarkSourceReadyHandler(mediaWriteRepo, outboxRepo, sysClock)
+	markSourceReadyHandler := mediacmd.NewMarkSourceReadyHandler(txManager, mediaWriteRepo, outboxRepo, sysClock)
 	completeUploadHandler := mediacmd.NewCompleteUploadHandler(mediaWriteRepo, storage, env.S3BucketMedia, markSourceReadyHandler)
-	fromURLHandler := mediacmd.NewFromURLHandler(write.NewTxManager(db), mediaWriteRepo, outboxRepo, jobPublisher, netguard.NewValidator(), sysClock)
+	fromURLHandler := mediacmd.NewFromURLHandler(txManager, mediaWriteRepo, outboxRepo, jobPublisher, netguard.NewValidator(), sysClock)
 	deleteMediaHandler := mediacmd.NewDeleteMediaHandler(mediaWriteRepo)
 	getMediaHandler := mediaquery.NewGetMediaHandler(mediaReadRepo)
 	listMediaHandler := mediaquery.NewListMediaHandler(mediaReadRepo)
 	updateConfigHandler := mediacmd.NewUpdateConfigurationHandler(mediaWriteRepo, sysClock)
 	getConfigHandler := mediaquery.NewGetConfigurationHandler(mediaReadRepo)
-	reanalyzeHandler := mediacmd.NewReanalyzeHandler(mediaWriteRepo, detectionWriteRepo, outboxRepo, jobPublisher, sysClock)
+	reanalyzeHandler := mediacmd.NewReanalyzeHandler(txManager, mediaWriteRepo, detectionWriteRepo, outboxRepo, jobPublisher, sysClock)
 	listStepRunsHandler := mediaquery.NewListStepRunsHandler(mediaReadRepo)
 	getPlaybackHandler := mediaquery.NewGetPlaybackHandler(mediaWriteRepo, storage, env.S3BucketMedia, env.S3PublicEndpoint)
 	getStreamHandler := mediaquery.NewGetStreamHandler(mediaWriteRepo, storage, env.S3BucketMedia)
 	listDetectionsHandler := detectionquery.NewListDetectionsHandler(detectionReadRepo)
-	createOverrideHandler := overridecmd.NewCreateHandler(mediaWriteRepo, detectionWriteRepo, outboxRepo, sysClock)
-	deleteOverrideHandler := overridecmd.NewDeleteHandler(mediaWriteRepo, detectionWriteRepo, detectionReadRepo, outboxRepo, sysClock)
+	createOverrideHandler := overridecmd.NewCreateHandler(txManager, mediaWriteRepo, detectionWriteRepo, outboxRepo, sysClock)
+	deleteOverrideHandler := overridecmd.NewDeleteHandler(txManager, mediaWriteRepo, detectionWriteRepo, detectionReadRepo, outboxRepo, sysClock)
 	getTranscriptHandler := transcriptquery.NewGetTranscriptHandler(transcriptReadRepo)
 	getTranscriptSRTHandler := transcriptquery.NewGetSRTHandler(transcriptReadRepo)
 

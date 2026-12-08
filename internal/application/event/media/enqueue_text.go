@@ -16,6 +16,7 @@ import (
 
 // EnqueueTextHandler starts text detection after media.transcribed.v1.
 type EnqueueTextHandler struct {
+	tx     port.TxManager
 	jobs   port.JobPublisher
 	media  domainmedia.WriteRepository
 	outbox port.OutboxRepository
@@ -23,12 +24,13 @@ type EnqueueTextHandler struct {
 }
 
 func NewEnqueueTextHandler(
+	tx port.TxManager,
 	jobs port.JobPublisher,
 	media domainmedia.WriteRepository,
 	outbox port.OutboxRepository,
 	clock port.Clock,
 ) *EnqueueTextHandler {
-	return &EnqueueTextHandler{jobs: jobs, media: media, outbox: outbox, clock: clock}
+	return &EnqueueTextHandler{tx: tx, jobs: jobs, media: media, outbox: outbox, clock: clock}
 }
 
 func (h *EnqueueTextHandler) Handle(ctx context.Context, payload []byte) error {
@@ -56,7 +58,7 @@ func (h *EnqueueTextHandler) Handle(ctx context.Context, payload []byte) error {
 		if err := mediacmd.SkipStep(ctx, h.clock, h.media, mediaID, domainmedia.StepText, now); err != nil {
 			return messaging.Retryable(err)
 		}
-		if err := mediacmd.TryMarkMediaReady(ctx, h.clock, h.media, h.outbox, mediaID); err != nil {
+		if err := mediacmd.TryMarkMediaReady(ctx, h.tx, h.clock, h.media, h.outbox, mediaID); err != nil {
 			return messaging.Retryable(err)
 		}
 		return nil

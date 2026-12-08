@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	domainmedia "go-api/internal/domain/media"
+	"go-api/internal/fixtures/txfake"
 	appclock "go-api/internal/infrastructure/clock"
 
 	"github.com/google/uuid"
@@ -25,9 +26,6 @@ type fakeMediaReframe struct {
 	savedCrop bool
 }
 
-func (f *fakeMediaReframe) WithTransaction(_ context.Context, fn func(context.Context) error) error {
-	return fn(context.Background())
-}
 func (f *fakeMediaReframe) Save(context.Context, *domainmedia.MediaFile) error   { panic("unused") }
 func (f *fakeMediaReframe) Update(context.Context, *domainmedia.MediaFile) error { panic("unused") }
 func (f *fakeMediaReframe) UpdateFromStatuses(context.Context, *domainmedia.MediaFile, []domainmedia.Status) (bool, error) {
@@ -79,7 +77,7 @@ func TestApplyReframeResultHandler_callsKickoffAfterSuccess(t *testing.T) {
 	mediaID := uuid.New()
 	kickoff := &recordingKickoff{}
 	media := &fakeMediaReframe{m: &domainmedia.MediaFile{ID: mediaID}}
-	h := NewApplyReframeResultHandler(media, kickoff, appclock.RealClock{})
+	h := NewApplyReframeResultHandler(txfake.Passthrough{}, media, kickoff, appclock.RealClock{})
 
 	if err := h.Handle(ctx, ApplyReframeResultCommand{
 		MediaID:     mediaID,
@@ -104,7 +102,7 @@ func TestApplyReframeResultHandler_kickoffWhenStepAlreadyCompleted(t *testing.T)
 			Status:      domainmedia.StepStatusCompleted,
 		},
 	}
-	h := NewApplyReframeResultHandler(media, kickoff, appclock.RealClock{})
+	h := NewApplyReframeResultHandler(txfake.Passthrough{}, media, kickoff, appclock.RealClock{})
 
 	if err := h.Handle(ctx, ApplyReframeResultCommand{
 		MediaID:     mediaID,

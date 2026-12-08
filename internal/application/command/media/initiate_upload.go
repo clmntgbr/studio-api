@@ -29,6 +29,7 @@ type InitiateUploadResult struct {
 }
 
 type InitiateUploadHandler struct {
+	tx      port.TxManager
 	media   domainmedia.WriteRepository
 	outbox  port.OutboxRepository
 	storage port.ObjectStorage
@@ -38,6 +39,7 @@ type InitiateUploadHandler struct {
 }
 
 func NewInitiateUploadHandler(
+	tx port.TxManager,
 	media domainmedia.WriteRepository,
 	outbox port.OutboxRepository,
 	storage port.ObjectStorage,
@@ -45,6 +47,7 @@ func NewInitiateUploadHandler(
 	clock port.Clock,
 ) *InitiateUploadHandler {
 	return &InitiateUploadHandler{
+		tx:      tx,
 		media:   media,
 		outbox:  outbox,
 		storage: storage,
@@ -85,7 +88,7 @@ func (h *InitiateUploadHandler) Handle(ctx context.Context, cmd InitiateUploadCo
 	renderStep := domainmedia.NewProcessingStep(h.clock, m.ID, domainmedia.StepRender)
 
 	var uploadID string
-	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err = h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		if err := h.media.Save(txCtx, m); err != nil {
 			return err
 		}

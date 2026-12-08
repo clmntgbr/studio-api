@@ -23,20 +23,21 @@ type ApplyProbeResultCommand struct {
 }
 
 type ApplyProbeResultHandler struct {
+	tx     port.TxManager
 	media  domainmedia.WriteRepository
 	outbox port.OutboxRepository
 	clock  port.Clock
 }
 
-func NewApplyProbeResultHandler(media domainmedia.WriteRepository, outbox port.OutboxRepository, clock port.Clock) *ApplyProbeResultHandler {
-	return &ApplyProbeResultHandler{media: media, outbox: outbox, clock: clock}
+func NewApplyProbeResultHandler(tx port.TxManager, media domainmedia.WriteRepository, outbox port.OutboxRepository, clock port.Clock) *ApplyProbeResultHandler {
+	return &ApplyProbeResultHandler{tx: tx, media: media, outbox: outbox, clock: clock}
 }
 
 func (h *ApplyProbeResultHandler) Handle(ctx context.Context, cmd ApplyProbeResultCommand) error {
 	now := time.Now().UTC()
 	skipProxy := !domainmedia.NeedsProxyEncode(cmd.Width, cmd.Height)
 
-	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err := h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		m, err := h.media.GetByIDForUpdate(txCtx, cmd.MediaID)
 		if err != nil {
 			return err
@@ -104,5 +105,5 @@ func (h *ApplyProbeResultHandler) Handle(ctx context.Context, cmd ApplyProbeResu
 	if err != nil {
 		return err
 	}
-	return tryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
+	return tryMarkMediaReady(ctx, h.tx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

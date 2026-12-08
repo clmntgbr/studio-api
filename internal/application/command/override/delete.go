@@ -16,6 +16,7 @@ type DeleteCommand struct {
 }
 
 type DeleteHandler struct {
+	tx         port.TxManager
 	media      domainmedia.WriteRepository
 	detections domaindetection.WriteRepository
 	detectionR domaindetection.ReadRepository
@@ -24,6 +25,7 @@ type DeleteHandler struct {
 }
 
 func NewDeleteHandler(
+	tx port.TxManager,
 	media domainmedia.WriteRepository,
 	detections domaindetection.WriteRepository,
 	detectionR domaindetection.ReadRepository,
@@ -31,6 +33,7 @@ func NewDeleteHandler(
 	clock port.Clock,
 ) *DeleteHandler {
 	return &DeleteHandler{
+		tx:         tx,
 		media:      media,
 		detections: detections,
 		detectionR: detectionR,
@@ -62,7 +65,7 @@ func (h *DeleteHandler) Handle(ctx context.Context, cmd DeleteCommand) error {
 	}
 	m.RecordDetectionsUpdated(h.clock, eventKind)
 
-	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err = h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		if err := h.detections.DeleteOverride(txCtx, o.ID); err != nil {
 			return err
 		}

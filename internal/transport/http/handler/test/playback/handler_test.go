@@ -93,7 +93,7 @@ func TestPlaybackHandler_Get_NotFound(t *testing.T) {
 }
 
 func TestPlaybackHandler_Get_NotReady(t *testing.T) {
-	playback := &mockPlayback{err: apperr.Invalid("proxy not ready")}
+	playback := &mockPlayback{err: apperr.Conflict("proxy not ready")}
 	app := mount(playback, nil, true)
 	req, _ := testutil.JSONRequest(http.MethodGet, "/api/media/"+testutil.TestMediaID.String()+"/playback", nil)
 	resp, err := app.Test(req)
@@ -101,7 +101,7 @@ func TestPlaybackHandler_Get_NotReady(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
+	if resp.StatusCode != http.StatusConflict {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
 }
@@ -265,7 +265,7 @@ func TestPlaybackHandler_Stream_NotFound(t *testing.T) {
 }
 
 func TestPlaybackHandler_Stream_NotReady(t *testing.T) {
-	stream := &mockStream{err: apperr.Invalid("source not ready")}
+	stream := &mockStream{err: apperr.Conflict("source not ready")}
 	app := mount(nil, stream, true)
 	req, _ := testutil.JSONRequest(http.MethodGet, "/api/media/"+testutil.TestMediaID.String()+"/stream", nil)
 	resp, err := app.Test(req)
@@ -273,7 +273,7 @@ func TestPlaybackHandler_Stream_NotReady(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
+	if resp.StatusCode != http.StatusConflict {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
 }

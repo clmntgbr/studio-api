@@ -41,9 +41,6 @@ type fakeRenderWriteKickoff struct {
 	updated []*domainrender.Render
 }
 
-func (f *fakeRenderWriteKickoff) WithTransaction(context.Context, func(context.Context) error) error {
-	panic("unused")
-}
 func (f *fakeRenderWriteKickoff) SaveBatch(context.Context, *domainrender.Batch) error {
 	panic("unused")
 }
@@ -82,9 +79,6 @@ type fakeMediaKickoff struct {
 	hasCrop   bool
 }
 
-func (f *fakeMediaKickoff) WithTransaction(context.Context, func(context.Context) error) error {
-	panic("unused")
-}
 func (f *fakeMediaKickoff) Save(context.Context, *domainmedia.MediaFile) error   { panic("unused") }
 func (f *fakeMediaKickoff) Update(context.Context, *domainmedia.MediaFile) error { panic("unused") }
 func (f *fakeMediaKickoff) UpdateFromStatuses(context.Context, *domainmedia.MediaFile, []domainmedia.Status) (bool, error) {

@@ -19,12 +19,6 @@ func NewTimelineWriteRepository(db *gorm.DB) domaintimeline.WriteRepository {
 	return &timelineWriteRepository{db: db}
 }
 
-func (r *timelineWriteRepository) WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(ContextWithTx(ctx, tx))
-	})
-}
-
 func (r *timelineWriteRepository) Save(ctx context.Context, t *domaintimeline.Timeline, segments []domaintimeline.Segment, decisions []domaintimeline.Decision) error {
 	db := DBWithContext(ctx, r.db)
 	if err := db.Create(timelineModelFromDomain(t)).Error; err != nil {

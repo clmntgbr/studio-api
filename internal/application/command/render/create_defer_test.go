@@ -20,9 +20,6 @@ type fakeRenderRepo struct {
 	batch *domainrender.Batch
 }
 
-func (f *fakeRenderRepo) WithTransaction(context.Context, func(context.Context) error) error {
-	panic("unused")
-}
 func (f *fakeRenderRepo) SaveBatch(_ context.Context, b *domainrender.Batch) error {
 	f.batch = b
 	return nil
@@ -95,9 +92,6 @@ type fakeMediaWrite struct {
 	savedStep *domainmedia.ProcessingStep
 }
 
-func (f *fakeMediaWrite) WithTransaction(context.Context, func(context.Context) error) error {
-	panic("unused")
-}
 func (f *fakeMediaWrite) Save(context.Context, *domainmedia.MediaFile) error   { panic("unused") }
 func (f *fakeMediaWrite) Update(context.Context, *domainmedia.MediaFile) error { return nil }
 func (f *fakeMediaWrite) UpdateFromStatuses(context.Context, *domainmedia.MediaFile, []domainmedia.Status) (bool, error) {

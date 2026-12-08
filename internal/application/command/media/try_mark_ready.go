@@ -56,11 +56,11 @@ func requiredStepsForReady(m *domainmedia.MediaFile, textEnabled bool) []domainm
 
 // TryMarkMediaReady sets status=ready when all required (non-render) steps are done.
 // Only transitions from processing → ready. Ignores uploading/fetching/rendering/failed/ready.
-func TryMarkMediaReady(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, outbox port.OutboxRepository, mediaID uuid.UUID) error {
-	return tryMarkMediaReady(ctx, clk, repo, outbox, mediaID)
+func TryMarkMediaReady(ctx context.Context, tx port.TxManager, clk port.Clock, repo domainmedia.WriteRepository, outbox port.OutboxRepository, mediaID uuid.UUID) error {
+	return tryMarkMediaReady(ctx, tx, clk, repo, outbox, mediaID)
 }
 
-func tryMarkMediaReady(ctx context.Context, clk port.Clock, repo domainmedia.WriteRepository, outbox port.OutboxRepository, mediaID uuid.UUID) error {
+func tryMarkMediaReady(ctx context.Context, tx port.TxManager, clk port.Clock, repo domainmedia.WriteRepository, outbox port.OutboxRepository, mediaID uuid.UUID) error {
 	m, err := repo.GetByID(ctx, mediaID)
 	if err != nil || m == nil {
 		return err
@@ -87,7 +87,7 @@ func tryMarkMediaReady(ctx context.Context, clk port.Clock, repo domainmedia.Wri
 	if err := m.MarkReady(clk); err != nil {
 		return err
 	}
-	return repo.WithTransaction(ctx, func(txCtx context.Context) error {
+	return tx.WithinTx(ctx, func(txCtx context.Context) error {
 		// Render is on-demand but the step row must always exist for the Steps UI.
 		if err := EnsurePendingStep(txCtx, clk, repo, mediaID, domainmedia.StepRender); err != nil {
 			return err

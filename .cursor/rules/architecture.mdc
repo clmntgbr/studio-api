@@ -18,7 +18,7 @@ cmd/*/di → transport/http → application/{command,query,event,registry} → d
 ```
 
 - **domain** never imports `infrastructure`, `transport`, `application`, or `cmd`
-- Transactions spanning several repositories (aggregate + outbox) go through `port.TxManager`; the repositories' own `WithTransaction` is kept only for existing code
+- Transactions spanning several repositories (aggregate + outbox) go through `port.TxManager` (inject it in the handler constructor; use `txfake.Passthrough{}` in unit tests). Repositories have no transaction method
 - **application** depends only on `domain` (and small shared app helpers like `application/messaging` or `application/realtime`) — never concrete adapters
 - Wire concrete implementations only in `cmd/*/di`
 - Logic that does I/O (exec, network, DNS) never lives in a package imported by `application`: put it behind a `domain/port` interface. Pure logic that `application` needs goes under `domain/`.

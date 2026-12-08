@@ -18,13 +18,14 @@ type UpdateUserCommand struct {
 }
 
 type UpdateUserHandler struct {
+	tx     port.TxManager
 	repo   domainuser.UserWriteRepository
 	outbox port.OutboxRepository
 	clock  port.Clock
 }
 
-func NewUpdateUserHandler(repo domainuser.UserWriteRepository, outbox port.OutboxRepository, clock port.Clock) *UpdateUserHandler {
-	return &UpdateUserHandler{repo: repo, outbox: outbox, clock: clock}
+func NewUpdateUserHandler(tx port.TxManager, repo domainuser.UserWriteRepository, outbox port.OutboxRepository, clock port.Clock) *UpdateUserHandler {
+	return &UpdateUserHandler{tx: tx, repo: repo, outbox: outbox, clock: clock}
 }
 
 func (h *UpdateUserHandler) Handle(ctx context.Context, cmd UpdateUserCommand) error {
@@ -34,7 +35,7 @@ func (h *UpdateUserHandler) Handle(ctx context.Context, cmd UpdateUserCommand) e
 
 	cmd.User.ApplyUpdate(h.clock, cmd.FirstName, cmd.LastName, cmd.Email, cmd.Banned)
 
-	return h.repo.WithTransaction(ctx, func(txCtx context.Context) error {
+	return h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		if err := h.repo.Update(txCtx, cmd.User); err != nil {
 			return fmt.Errorf("update user: %w", err)
 		}

@@ -24,13 +24,14 @@ type deferredRenderKickoff interface {
 }
 
 type ApplyReframeResultHandler struct {
+	tx      port.TxManager
 	media   domainmedia.WriteRepository
 	kickoff deferredRenderKickoff
 	clock   port.Clock
 }
 
-func NewApplyReframeResultHandler(media domainmedia.WriteRepository, kickoff deferredRenderKickoff, clock port.Clock) *ApplyReframeResultHandler {
-	return &ApplyReframeResultHandler{media: media, kickoff: kickoff, clock: clock}
+func NewApplyReframeResultHandler(tx port.TxManager, media domainmedia.WriteRepository, kickoff deferredRenderKickoff, clock port.Clock) *ApplyReframeResultHandler {
+	return &ApplyReframeResultHandler{tx: tx, media: media, kickoff: kickoff, clock: clock}
 }
 
 func (h *ApplyReframeResultHandler) Handle(ctx context.Context, cmd ApplyReframeResultCommand) error {
@@ -43,7 +44,7 @@ func (h *ApplyReframeResultHandler) Handle(ctx context.Context, cmd ApplyReframe
 		"detector":    cmd.Detector,
 	})
 
-	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err := h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		m, err := h.media.GetByIDForUpdate(txCtx, cmd.MediaID)
 		if err != nil {
 			return err

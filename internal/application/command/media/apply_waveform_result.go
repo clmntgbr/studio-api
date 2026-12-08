@@ -17,13 +17,14 @@ type ApplyWaveformResultCommand struct {
 }
 
 type ApplyWaveformResultHandler struct {
+	tx     port.TxManager
 	media  domainmedia.WriteRepository
 	outbox port.OutboxRepository
 	clock  port.Clock
 }
 
-func NewApplyWaveformResultHandler(media domainmedia.WriteRepository, outbox port.OutboxRepository, clock port.Clock) *ApplyWaveformResultHandler {
-	return &ApplyWaveformResultHandler{media: media, outbox: outbox, clock: clock}
+func NewApplyWaveformResultHandler(tx port.TxManager, media domainmedia.WriteRepository, outbox port.OutboxRepository, clock port.Clock) *ApplyWaveformResultHandler {
+	return &ApplyWaveformResultHandler{tx: tx, media: media, outbox: outbox, clock: clock}
 }
 
 func (h *ApplyWaveformResultHandler) Handle(ctx context.Context, cmd ApplyWaveformResultCommand) error {
@@ -32,7 +33,7 @@ func (h *ApplyWaveformResultHandler) Handle(ctx context.Context, cmd ApplyWavefo
 	}
 	now := time.Now().UTC()
 
-	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err := h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		m, err := h.media.GetByIDForUpdate(txCtx, cmd.MediaID)
 		if err != nil {
 			return err
@@ -64,5 +65,5 @@ func (h *ApplyWaveformResultHandler) Handle(ctx context.Context, cmd ApplyWavefo
 	if err != nil {
 		return err
 	}
-	return tryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
+	return tryMarkMediaReady(ctx, h.tx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

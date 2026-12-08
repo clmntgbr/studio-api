@@ -22,12 +22,6 @@ func NewMediaWriteRepository(db *gorm.DB) domainmedia.WriteRepository {
 	return &mediaWriteRepository{db: db}
 }
 
-func (r *mediaWriteRepository) WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(ContextWithTx(ctx, tx))
-	})
-}
-
 func (r *mediaWriteRepository) Save(ctx context.Context, m *domainmedia.MediaFile) error {
 	return DBWithContext(ctx, r.db).Create(mediaFileModelFromDomain(m)).Error
 }

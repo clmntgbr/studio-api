@@ -51,7 +51,7 @@ func LoadConfigFromEnv() (Config, error) {
 			AccessKey: os.Getenv("S3_ACCESS_KEY"),
 			SecretKey: os.Getenv("S3_SECRET_KEY"),
 		},
-		Prefetch: runner.EnvInt("LLM_PREFETCH", 4),
+		Prefetch: runner.EnvInt("LLM_PREFETCH", 1),
 	}
 	if cfg.RabbitURL == "" {
 		return cfg, fmt.Errorf("RABBITMQ_URL is required")
@@ -111,7 +111,7 @@ func Run(ctx context.Context, cfg Config) error {
 	analyzer := NewAnalyzer(cfg)
 	prefetch := cfg.Prefetch
 	if prefetch <= 0 {
-		prefetch = 4
+		prefetch = 1
 	}
 	slog.Info("worker-llm starting", "provider", cfg.Provider)
 	return runner.Run(ctx, runner.Config{
@@ -121,7 +121,8 @@ func Run(ctx context.Context, cfg Config) error {
 			Job:      "llm",
 			Tag:      "worker-llm",
 			Prefetch: prefetch,
-			// One analysis at a time: prefetch only buffers the next messages.
+			// One analysis at a time. Keep prefetch at 1 so queued analyses go to an idle
+			// replica instead of waiting behind a long LLM call here.
 			Concurrency: 1,
 			RetryTTLMs:  300000,
 			Handle: func(ctx context.Context, bus *topology.Bus, d amqp.Delivery) error {

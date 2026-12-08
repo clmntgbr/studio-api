@@ -21,12 +21,6 @@ func NewRenderWriteRepository(db *gorm.DB) domainrender.WriteRepository {
 	return &renderWriteRepository{db: db}
 }
 
-func (r *renderWriteRepository) WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(ContextWithTx(ctx, tx))
-	})
-}
-
 func (r *renderWriteRepository) SaveBatch(ctx context.Context, b *domainrender.Batch) error {
 	return DBWithContext(ctx, r.db).Create(renderBatchModelFromDomain(b)).Error
 }

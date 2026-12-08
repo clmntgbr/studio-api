@@ -78,9 +78,9 @@ services:
         condition: service_healthy
     networks: [edge, backend, data]
 
-  worker:
+  event-worker:
     <<: *go-dev
-    container_name: worker
+    container_name: event-worker
     command: ["go", "run", "./cmd/event-worker"]
     env_file:
       - .env
@@ -183,7 +183,7 @@ services:
     environment:
       <<: *s3-env
       WORK_DIR: ${WORK_DIR:-/tmp/work}
-      LLM_PREFETCH: ${LLM_PREFETCH:-4}
+      LLM_PREFETCH: ${LLM_PREFETCH:-1}
       LLM_PROVIDER: ${LLM_PROVIDER:-mock}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-}

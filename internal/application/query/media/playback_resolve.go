@@ -71,13 +71,13 @@ func resolvePlaybackObject(
 			return "", "", err
 		}
 		if !ok {
-			return "", "", apperr.Invalid("proxy not ready")
+			return "", "", apperr.Conflict("proxy not ready")
 		}
 		return key, playbackKindProxy, nil
 	case playbackKindSource:
 		key, ok := trySource()
 		if !ok {
-			return "", "", apperr.Invalid("source not ready")
+			return "", "", apperr.Conflict("source not ready")
 		}
 		return key, playbackKindSource, nil
 	default: // auto
@@ -89,6 +89,6 @@ func resolvePlaybackObject(
 		if key, ok := trySource(); ok {
 			return key, playbackKindSource, nil
 		}
-		return "", "", apperr.Invalid("playback not ready")
+		return "", "", apperr.Conflict("playback not ready")
 	}
 }

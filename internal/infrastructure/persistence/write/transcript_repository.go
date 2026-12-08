@@ -19,12 +19,6 @@ func NewTranscriptWriteRepository(db *gorm.DB) domaintranscript.WriteRepository 
 	return &transcriptWriteRepository{db: db}
 }
 
-func (r *transcriptWriteRepository) WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(ContextWithTx(ctx, tx))
-	})
-}
-
 func (r *transcriptWriteRepository) Save(ctx context.Context, t *domaintranscript.Transcript) error {
 	db := DBWithContext(ctx, r.db)
 	var existing model.TranscriptModel

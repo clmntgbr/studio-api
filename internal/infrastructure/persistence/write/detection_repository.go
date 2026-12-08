@@ -20,12 +20,6 @@ func NewDetectionWriteRepository(db *gorm.DB) domaindetection.WriteRepository {
 	return &detectionWriteRepository{db: db}
 }
 
-func (r *detectionWriteRepository) WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(ContextWithTx(ctx, tx))
-	})
-}
-
 func (r *detectionWriteRepository) Save(ctx context.Context, d *domaindetection.Detection) error {
 	return DBWithContext(ctx, r.db).Create(detectionModelFromDomain(d)).Error
 }

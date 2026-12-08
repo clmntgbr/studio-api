@@ -34,6 +34,7 @@ type ApplyScenesResultCommand struct {
 }
 
 type ApplyScenesResultHandler struct {
+	tx         port.TxManager
 	media      domainmedia.WriteRepository
 	detections domaindetection.WriteRepository
 	outbox     port.OutboxRepository
@@ -41,12 +42,14 @@ type ApplyScenesResultHandler struct {
 }
 
 func NewApplyScenesResultHandler(
+	tx port.TxManager,
 	media domainmedia.WriteRepository,
 	detections domaindetection.WriteRepository,
 	outbox port.OutboxRepository,
 	clock port.Clock,
 ) *ApplyScenesResultHandler {
 	return &ApplyScenesResultHandler{
+		tx:         tx,
 		media:      media,
 		detections: detections,
 		outbox:     outbox,
@@ -64,7 +67,7 @@ func (h *ApplyScenesResultHandler) Handle(ctx context.Context, cmd ApplyScenesRe
 	}
 	now := time.Now().UTC()
 
-	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err := h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		m, err := h.media.GetByIDForUpdate(txCtx, cmd.MediaID)
 		if err != nil {
 			return err

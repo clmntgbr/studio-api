@@ -19,6 +19,7 @@ type ReanalyzeCommand struct {
 }
 
 type ReanalyzeHandler struct {
+	tx         port.TxManager
 	media      domainmedia.WriteRepository
 	detections domaindetection.WriteRepository
 	outbox     port.OutboxRepository
@@ -27,6 +28,7 @@ type ReanalyzeHandler struct {
 }
 
 func NewReanalyzeHandler(
+	tx port.TxManager,
 	media domainmedia.WriteRepository,
 	detections domaindetection.WriteRepository,
 	outbox port.OutboxRepository,
@@ -34,6 +36,7 @@ func NewReanalyzeHandler(
 	clock port.Clock,
 ) *ReanalyzeHandler {
 	return &ReanalyzeHandler{
+		tx:         tx,
 		media:      media,
 		detections: detections,
 		outbox:     outbox,
@@ -119,7 +122,7 @@ func (h *ReanalyzeHandler) requeueSilence(ctx context.Context, m *domainmedia.Me
 		return err
 	}
 	if asset == nil || asset.StorageKey == "" {
-		return apperr.Invalid("analysis audio not ready")
+		return apperr.Conflict("analysis audio not ready")
 	}
 
 	now := time.Now().UTC()
@@ -266,7 +269,7 @@ func (h *ReanalyzeHandler) clearDetectionsAndCancelStep(
 	}
 	m.RecordDetectionsUpdated(h.clock, eventKind)
 	now := time.Now().UTC()
-	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err = h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		for _, k := range clearKinds {
 			if err := h.detections.DeleteByMediaAndKind(txCtx, m.ID, k); err != nil {
 				return err
@@ -307,7 +310,7 @@ func (h *ReanalyzeHandler) clearDetectionsAndCancelStep(
 	if err != nil {
 		return err
 	}
-	return tryMarkMediaReady(ctx, h.clock, h.media, h.outbox, mediaID)
+	return tryMarkMediaReady(ctx, h.tx, h.clock, h.media, h.outbox, mediaID)
 }
 
 func (h *ReanalyzeHandler) requeueLLM(ctx context.Context, m *domainmedia.MediaFile) error {
@@ -316,7 +319,7 @@ func (h *ReanalyzeHandler) requeueLLM(ctx context.Context, m *domainmedia.MediaF
 		return err
 	}
 	if asset == nil || asset.StorageKey == "" {
-		return apperr.Invalid("words not ready")
+		return apperr.Conflict("words not ready")
 	}
 	now := time.Now().UTC()
 	step, err := h.media.GetStep(ctx, m.ID, domainmedia.StepLLM)
@@ -360,7 +363,7 @@ func (h *ReanalyzeHandler) requeueScenes(ctx context.Context, m *domainmedia.Med
 		return err
 	}
 	if asset == nil || asset.StorageKey == "" {
-		return apperr.Invalid("proxy not ready")
+		return apperr.Conflict("proxy not ready")
 	}
 
 	now := time.Now().UTC()
@@ -401,7 +404,7 @@ func (h *ReanalyzeHandler) requeueReframe(ctx context.Context, m *domainmedia.Me
 		return err
 	}
 	if asset == nil || asset.StorageKey == "" {
-		return apperr.Invalid("proxy not ready")
+		return apperr.Conflict("proxy not ready")
 	}
 
 	now := time.Now().UTC()

@@ -19,13 +19,14 @@ type ApplyAudioResultCommand struct {
 }
 
 type ApplyAudioResultHandler struct {
+	tx     port.TxManager
 	media  domainmedia.WriteRepository
 	outbox port.OutboxRepository
 	clock  port.Clock
 }
 
-func NewApplyAudioResultHandler(media domainmedia.WriteRepository, outbox port.OutboxRepository, clock port.Clock) *ApplyAudioResultHandler {
-	return &ApplyAudioResultHandler{media: media, outbox: outbox, clock: clock}
+func NewApplyAudioResultHandler(tx port.TxManager, media domainmedia.WriteRepository, outbox port.OutboxRepository, clock port.Clock) *ApplyAudioResultHandler {
+	return &ApplyAudioResultHandler{tx: tx, media: media, outbox: outbox, clock: clock}
 }
 
 func (h *ApplyAudioResultHandler) Handle(ctx context.Context, cmd ApplyAudioResultCommand) error {
@@ -34,7 +35,7 @@ func (h *ApplyAudioResultHandler) Handle(ctx context.Context, cmd ApplyAudioResu
 	}
 	now := time.Now().UTC()
 
-	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err := h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		m, err := h.media.GetByIDForUpdate(txCtx, cmd.MediaID)
 		if err != nil {
 			return err
@@ -85,5 +86,5 @@ func (h *ApplyAudioResultHandler) Handle(ctx context.Context, cmd ApplyAudioResu
 	if err != nil {
 		return err
 	}
-	return tryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
+	return tryMarkMediaReady(ctx, h.tx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

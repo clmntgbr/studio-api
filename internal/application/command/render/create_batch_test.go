@@ -36,9 +36,6 @@ type batchRenderRepo struct {
 	batches []*domainrender.Batch
 }
 
-func (f *batchRenderRepo) WithTransaction(context.Context, func(context.Context) error) error {
-	panic("unused")
-}
 func (f *batchRenderRepo) SaveBatch(_ context.Context, b *domainrender.Batch) error {
 	cp := *b
 	f.batches = append(f.batches, &cp)

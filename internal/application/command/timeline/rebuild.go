@@ -19,6 +19,7 @@ type RebuildCommand struct {
 }
 
 type RebuildHandler struct {
+	tx         port.TxManager
 	media      domainmedia.WriteRepository
 	detections domaindetection.ReadRepository
 	timelines  domaintimeline.WriteRepository
@@ -27,13 +28,14 @@ type RebuildHandler struct {
 }
 
 func NewRebuildHandler(
+	tx port.TxManager,
 	media domainmedia.WriteRepository,
 	detections domaindetection.ReadRepository,
 	timelines domaintimeline.WriteRepository,
 	timelineR domaintimeline.ReadRepository,
 	clock port.Clock,
 ) *RebuildHandler {
-	return &RebuildHandler{media: media, detections: detections, timelines: timelines, timelineR: timelineR, clock: clock}
+	return &RebuildHandler{tx: tx, media: media, detections: detections, timelines: timelines, timelineR: timelineR, clock: clock}
 }
 
 func (h *RebuildHandler) Handle(ctx context.Context, cmd RebuildCommand) (*domaintimeline.Timeline, engine.Output, error) {
@@ -60,7 +62,7 @@ func (h *RebuildHandler) Handle(ctx context.Context, cmd RebuildCommand) (*domai
 
 	if head == nil {
 		t := domaintimeline.New(h.clock, cmd.MediaID, 1, out.Fingerprint, out.DurationMs)
-		err = h.timelines.WithTransaction(ctx, func(txCtx context.Context) error {
+		err = h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 			return h.timelines.Save(txCtx, t, segments, decisions)
 		})
 		if err != nil {
@@ -72,7 +74,7 @@ func (h *RebuildHandler) Handle(ctx context.Context, cmd RebuildCommand) (*domai
 	head.Fingerprint = out.Fingerprint
 	head.DurationMs = out.DurationMs
 	head.Status = domaintimeline.StatusDraft
-	err = h.timelines.WithTransaction(ctx, func(txCtx context.Context) error {
+	err = h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		return h.timelines.ReplaceContents(txCtx, head, segments, decisions)
 	})
 	if err != nil {

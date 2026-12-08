@@ -88,7 +88,7 @@ Quatre workers partent en parallèle après le média ; le core fusionne leurs r
 | Binaire | Langage | Queues | Base | Rôle |
 | --- | --- | --- | --- | --- |
 | `api` | Go | — | oui | HTTP, commandes et requêtes, URLs présignées |
-| `worker` (core) | Go | `q.events`, `q.results`, `q.progress` | oui | Relais outbox, persistance des résultats, orchestration, timeline engine, plans de rendu, exports |
+| `event-worker` (core) | Go | `q.events`, `q.results`, `q.progress` | oui | Relais outbox, persistance des résultats, orchestration, timeline engine, plans de rendu, exports |
 | `worker-fetch` | Go + yt-dlp | `q.fetch` | non | Téléchargement par lien |
 | `worker-media` | Go + FFmpeg | `q.probe`, `q.audio`, `q.proxy`, `q.waveform` | non | Métadonnées, audio Opus, proxy 720p, waveform |
 | `worker-silence` | Go + FFmpeg | `q.silence` | non | Plancher de bruit et silences bruts |
@@ -897,7 +897,7 @@ Le projet tourne en Docker Compose en local, comme Uptime, avec un conteneur par
 | RabbitMQ | 5672, 15672 | AMQP et interface d'administration |
 | MinIO | 9000, 9001 | API S3 et console |
 | Centrifugo | 8000 | WebSocket et API HTTP |
-| Workers | — | `worker`, `worker-fetch`, `worker-media`, `worker-silence`, `worker-transcribe`, `worker-text`, `worker-llm`, `worker-scenes`, `worker-reframe`, `worker-render` |
+| Workers | — | `event-worker`, `worker-fetch`, `worker-media`, `worker-silence`, `worker-transcribe`, `worker-text`, `worker-llm`, `worker-scenes`, `worker-reframe`, `worker-render` |
 
 Les variables clés : `API_KEY`, `DATABASE_URL`, `RABBITMQ_URL`, `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `ASSEMBLYAI_API_KEY`, `LLM_PROVIDER`, `LLM_API_KEY`, `CENTRIFUGO_*`, `RENDER_ENCODER` (software ou hardware), `MAX_UPLOAD_BYTES`.
 

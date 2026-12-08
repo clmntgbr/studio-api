@@ -7,7 +7,6 @@ import (
 )
 
 type WriteRepository interface {
-	WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error
 	Save(ctx context.Context, d *Detection) error
 	SaveMany(ctx context.Context, items []*Detection) error
 	DeleteByMediaAndKind(ctx context.Context, mediaFileID uuid.UUID, kind Kind) error

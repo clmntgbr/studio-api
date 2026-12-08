@@ -224,7 +224,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 			return nil, err
 		}
 		if m == nil || m.StorageKey == nil || *m.StorageKey == "" {
-			return nil, apperr.NotFound("media source not ready")
+			return nil, apperr.Conflict("media source not ready")
 		}
 		if cropPathKey == nil && (preset.CropMode == "face_track" || preset.CropMode == "speaker_track") {
 			if asset, err := h.media.GetAssetByKind(ctx, m.ID, domainmedia.AssetKindCropPath); err == nil && asset != nil && asset.StorageKey != "" {
@@ -242,7 +242,7 @@ func (h *CreateHandler) Handle(ctx context.Context, cmd CreateCommand) (*domainr
 			return nil, err
 		}
 		if proxyAsset == nil || proxyAsset.StorageKey == "" {
-			return nil, apperr.NotFound("proxy not ready for reframe")
+			return nil, apperr.Conflict("proxy not ready for reframe")
 		}
 
 		renderID := uuid.New()

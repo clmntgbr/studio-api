@@ -149,7 +149,7 @@ CMD ["./worker-render"]
 FROM production AS api
 CMD ["./api"]
 
-FROM production AS worker
+FROM production AS event-worker
 CMD ["./event-worker"]
 
 FROM production AS cli

@@ -14,9 +14,6 @@ type ownershipMediaRepo struct {
 	file *domainmedia.MediaFile
 }
 
-func (r *ownershipMediaRepo) WithTransaction(context.Context, func(context.Context) error) error {
-	panic("unused")
-}
 func (r *ownershipMediaRepo) Save(context.Context, *domainmedia.MediaFile) error {
 	panic("unused")
 }

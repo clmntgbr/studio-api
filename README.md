@@ -30,7 +30,7 @@ Product design lives in [docs/docs.md](docs/docs.md).
 | `worker-reframe` | `q.reframe` | Face / speaker crop path |
 | **`worker-render`** | `q.render` | Master / clip encode (**serial**, prefetch 1, ffmpeg `-threads 1`) |
 
-Plus `api` (HTTP) and `worker` (outbox / domain events / results).
+Plus `api` (HTTP) and `event-worker` (outbox / domain events / results).
 
 ## Getting started
 
@@ -91,7 +91,9 @@ Dev mocks (default): `TRANSCRIBE_PROVIDER=mock`, `LLM_PROVIDER=mock` → `testda
 | `make dev` | Compose stack |
 | `make migrate` | Goose + schema drift check |
 | `make tests` | Handler tests in API container |
-| `make lint` | golangci-lint |
+| `make lint` | golangci-lint (in API container, with `--fix`) |
+| `make lint-local` | golangci-lint, CI version, no Docker |
+| `make hooks` | Enable the pre-commit hook (gofmt, go vet, lint on new code) |
 | `make shell` | Shell into API container |
 
 ## Key HTTP surfaces
@@ -107,7 +109,7 @@ Realtime: Centrifugo project channel (`render.progress` / completed / failed, ti
 ## Architecture sketch
 
 ```
-cmd/api | worker | worker-* 
+cmd/api | cmd/event-worker | cmd/worker-*
 internal/
   domain/           aggregates + ports
   application/      command | query | event

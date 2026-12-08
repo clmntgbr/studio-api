@@ -1,6 +1,6 @@
 COMPOSE_DEV := docker compose -f compose.dev.yaml
 
-APP_SERVICES := api worker \
+APP_SERVICES := api event-worker \
 	worker-fetch worker-media worker-silence worker-transcribe worker-text worker-llm worker-scenes \
 	worker-reframe worker-render
 
@@ -29,8 +29,8 @@ dev-logs:
 api-logs:
 	$(COMPOSE_DEV) logs -f api
 
-worker-logs:
-	$(COMPOSE_DEV) logs -f worker
+event-worker-logs:
+	$(COMPOSE_DEV) logs -f event-worker
 
 pipeline-logs:
 	$(COMPOSE_DEV) logs -f $(PIPELINE_WORKERS)
@@ -80,7 +80,11 @@ lint:
 # Same version as .github/workflows/ci.yml (no Docker needed).
 GOLANGCI_LINT_VERSION ?= v2.15.0
 lint-local:
-	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./...
+	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./... $(LINT_ARGS)
+
+# Use the versioned git hooks in .githooks (gofmt, vet, lint on new code).
+hooks:
+	git config core.hooksPath .githooks
 
 # ============================================
 # Tests (handler HTTP, via api container)

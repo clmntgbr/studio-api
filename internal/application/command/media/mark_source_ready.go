@@ -23,17 +23,19 @@ type MarkSourceReadyCommand struct {
 }
 
 type MarkSourceReadyHandler struct {
+	tx     port.TxManager
 	media  domainmedia.WriteRepository
 	outbox port.OutboxRepository
 	clock  port.Clock
 }
 
 func NewMarkSourceReadyHandler(
+	tx port.TxManager,
 	media domainmedia.WriteRepository,
 	outbox port.OutboxRepository,
 	clock port.Clock,
 ) *MarkSourceReadyHandler {
-	return &MarkSourceReadyHandler{media: media, outbox: outbox, clock: clock}
+	return &MarkSourceReadyHandler{tx: tx, media: media, outbox: outbox, clock: clock}
 }
 
 func (h *MarkSourceReadyHandler) Handle(ctx context.Context, cmd MarkSourceReadyCommand) error {
@@ -83,7 +85,7 @@ func (h *MarkSourceReadyHandler) Handle(ctx context.Context, cmd MarkSourceReady
 	probeStep.Status = domainmedia.StepStatusQueued
 	probeStep.QueuedAt = &now
 
-	err = h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err = h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		claimed, err := h.media.UpdateFromStatuses(txCtx, m, []domainmedia.Status{
 			domainmedia.StatusUploading,
 			domainmedia.StatusPending,

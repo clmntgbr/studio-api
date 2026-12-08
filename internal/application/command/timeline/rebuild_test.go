@@ -9,6 +9,7 @@ import (
 	domainmedia "go-api/internal/domain/media"
 	domaintimeline "go-api/internal/domain/timeline"
 	"go-api/internal/domain/timeline/engine"
+	"go-api/internal/fixtures/txfake"
 	appclock "go-api/internal/infrastructure/clock"
 
 	"github.com/google/uuid"
@@ -18,9 +19,6 @@ type fakeMediaWrite struct {
 	file *domainmedia.MediaFile
 }
 
-func (f *fakeMediaWrite) WithTransaction(context.Context, func(context.Context) error) error {
-	panic("unused")
-}
 func (f *fakeMediaWrite) Save(context.Context, *domainmedia.MediaFile) error   { panic("unused") }
 func (f *fakeMediaWrite) Update(context.Context, *domainmedia.MediaFile) error { panic("unused") }
 func (f *fakeMediaWrite) UpdateFromStatuses(context.Context, *domainmedia.MediaFile, []domainmedia.Status) (bool, error) {
@@ -95,9 +93,6 @@ type fakeTimelineWrite struct {
 	lastReplaced   *domaintimeline.Timeline
 }
 
-func (f *fakeTimelineWrite) WithTransaction(ctx context.Context, fn func(context.Context) error) error {
-	return fn(ctx)
-}
 func (f *fakeTimelineWrite) Save(_ context.Context, t *domaintimeline.Timeline, _ []domaintimeline.Segment, _ []domaintimeline.Decision) error {
 	f.saveCalls++
 	f.lastSaved = t
@@ -183,6 +178,7 @@ func TestRebuildHandler_Handle(t *testing.T) {
 		file := testMedia(projectID, mediaID)
 		tw := &fakeTimelineWrite{}
 		h := NewRebuildHandler(
+			txfake.Passthrough{},
 			&fakeMediaWrite{file: file},
 			&fakeDetectionRead{},
 			tw,
@@ -200,6 +196,7 @@ func TestRebuildHandler_Handle(t *testing.T) {
 	t.Run("wrong OwnerUserID is not found", func(t *testing.T) {
 		file := testMedia(projectID, mediaID)
 		h := NewRebuildHandler(
+			txfake.Passthrough{},
 			&fakeMediaWrite{file: file},
 			&fakeDetectionRead{},
 			&fakeTimelineWrite{},
@@ -218,6 +215,7 @@ func TestRebuildHandler_Handle(t *testing.T) {
 	t.Run("first rebuild nil head saves version 1", func(t *testing.T) {
 		tw := &fakeTimelineWrite{}
 		h := NewRebuildHandler(
+			txfake.Passthrough{},
 			&fakeMediaWrite{file: testMedia(projectID, mediaID)},
 			&fakeDetectionRead{},
 			tw,
@@ -252,6 +250,7 @@ func TestRebuildHandler_Handle(t *testing.T) {
 			Fingerprint: "stale-" + fp, DurationMs: 10_000,
 		}
 		h := NewRebuildHandler(
+			txfake.Passthrough{},
 			&fakeMediaWrite{file: testMedia(projectID, mediaID)},
 			&fakeDetectionRead{detections: dets},
 			tw,
@@ -287,6 +286,7 @@ func TestRebuildHandler_Handle(t *testing.T) {
 			Fingerprint: fp, DurationMs: 10_000,
 		}
 		h := NewRebuildHandler(
+			txfake.Passthrough{},
 			&fakeMediaWrite{file: testMedia(projectID, mediaID)},
 			&fakeDetectionRead{},
 			tw,

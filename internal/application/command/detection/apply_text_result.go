@@ -32,6 +32,7 @@ type ApplyTextResultCommand struct {
 }
 
 type ApplyTextResultHandler struct {
+	tx         port.TxManager
 	media      domainmedia.WriteRepository
 	detections domaindetection.WriteRepository
 	outbox     port.OutboxRepository
@@ -39,12 +40,13 @@ type ApplyTextResultHandler struct {
 }
 
 func NewApplyTextResultHandler(
+	tx port.TxManager,
 	media domainmedia.WriteRepository,
 	detections domaindetection.WriteRepository,
 	outbox port.OutboxRepository,
 	clock port.Clock,
 ) *ApplyTextResultHandler {
-	return &ApplyTextResultHandler{media: media, detections: detections, outbox: outbox, clock: clock}
+	return &ApplyTextResultHandler{tx: tx, media: media, detections: detections, outbox: outbox, clock: clock}
 }
 
 func (h *ApplyTextResultHandler) Handle(ctx context.Context, cmd ApplyTextResultCommand) error {
@@ -59,7 +61,7 @@ func (h *ApplyTextResultHandler) Handle(ctx context.Context, cmd ApplyTextResult
 		domaindetection.KindFalseStart,
 	}
 
-	err := h.media.WithTransaction(ctx, func(txCtx context.Context) error {
+	err := h.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		m, err := h.media.GetByIDForUpdate(txCtx, cmd.MediaID)
 		if err != nil {
 			return err
@@ -123,5 +125,5 @@ func (h *ApplyTextResultHandler) Handle(ctx context.Context, cmd ApplyTextResult
 	if err != nil {
 		return fmt.Errorf("apply text result: %w", err)
 	}
-	return mediacmd.TryMarkMediaReady(ctx, h.clock, h.media, h.outbox, cmd.MediaID)
+	return mediacmd.TryMarkMediaReady(ctx, h.tx, h.clock, h.media, h.outbox, cmd.MediaID)
 }

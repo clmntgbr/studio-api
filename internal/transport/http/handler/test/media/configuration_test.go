@@ -528,7 +528,7 @@ func TestMediaHandler_Reanalyze_NotFound(t *testing.T) {
 }
 
 func TestMediaHandler_Reanalyze_NotReady(t *testing.T) {
-	reanalyze := &mockReanalyze{err: apperr.Invalid("audio not ready")}
+	reanalyze := &mockReanalyze{err: apperr.Conflict("analysis audio not ready")}
 	h := newHandlerWithConfig(nil, nil, nil, nil, nil, nil, nil, nil, nil, reanalyze, nil)
 	app := mount(h, true)
 	req, _ := testutil.JSONRequest(http.MethodPost, "/api/media/"+testutil.TestMediaID.String()+"/reanalyze", nil)
@@ -537,7 +537,7 @@ func TestMediaHandler_Reanalyze_NotReady(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
+	if resp.StatusCode != http.StatusConflict {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
 }

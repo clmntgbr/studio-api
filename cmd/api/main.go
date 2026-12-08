@@ -88,7 +88,9 @@ func main() {
 		AllowMethods:     env.CORSAllowMethods,
 		AllowHeaders:     env.CORSAllowHeaders,
 		AllowCredentials: env.CORSAllowCredentials,
-		MaxAge:           env.CORSMaxAge,
+		// Lets the front read the request id of an error to match it with the server logs.
+		ExposeHeaders: []string{fiber.HeaderXRequestID},
+		MaxAge:        env.CORSMaxAge,
 	}))
 
 	skipHealth := func(c fiber.Ctx) bool {

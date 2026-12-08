@@ -122,7 +122,7 @@ func buildQueuedPlan(ctx context.Context, d queuedPlanDeps, req queuedPlanReques
 			return nil, err
 		}
 		if m == nil || m.StorageKey == nil || *m.StorageKey == "" {
-			return nil, apperr.NotFound("media source not ready")
+			return nil, apperr.Conflict("media source not ready")
 		}
 		planSegs = append(planSegs, renderplan.Segment{
 			MediaKey:   *m.StorageKey,

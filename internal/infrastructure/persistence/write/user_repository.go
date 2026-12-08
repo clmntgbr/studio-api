@@ -19,12 +19,6 @@ func NewUserWriteRepository(db *gorm.DB) domainuser.UserWriteRepository {
 	return &userWriteRepository{db: db}
 }
 
-func (r *userWriteRepository) WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(ContextWithTx(ctx, tx))
-	})
-}
-
 func (r *userWriteRepository) Save(ctx context.Context, user *domainuser.User) error {
 	err := DBWithContext(ctx, r.db).Create(userModelFromDomain(user)).Error
 	if err != nil && isUniqueViolation(err) {

@@ -9,6 +9,7 @@ import (
 	"go-api/internal/domain/event"
 	domainmedia "go-api/internal/domain/media"
 	"go-api/internal/domain/port"
+	"go-api/internal/fixtures/txfake"
 	appclock "go-api/internal/infrastructure/clock"
 
 	"github.com/google/uuid"
@@ -18,9 +19,6 @@ type keyCheckMediaRepo struct {
 	media *domainmedia.MediaFile
 }
 
-func (k *keyCheckMediaRepo) WithTransaction(_ context.Context, fn func(context.Context) error) error {
-	return fn(context.Background())
-}
 func (k *keyCheckMediaRepo) Save(context.Context, *domainmedia.MediaFile) error { panic("unused") }
 func (k *keyCheckMediaRepo) Update(context.Context, *domainmedia.MediaFile) error {
 	return nil
@@ -76,7 +74,7 @@ func TestMarkSourceReady_SourceKeyMismatch(t *testing.T) {
 	m := domainmedia.NewUpload(appclock.RealClock{}, uuid.New(), "f.mp4", 0)
 	m.ID = id
 	m.StorageKey = &stored
-	h := NewMarkSourceReadyHandler(&keyCheckMediaRepo{media: m}, noopOutbox{}, appclock.RealClock{})
+	h := NewMarkSourceReadyHandler(txfake.Passthrough{}, &keyCheckMediaRepo{media: m}, noopOutbox{}, appclock.RealClock{})
 	err := h.Handle(context.Background(), MarkSourceReadyCommand{
 		MediaID:   id,
 		SourceKey: "media/other/source/original.mp4",

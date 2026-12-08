@@ -19,12 +19,6 @@ func NewClipWriteRepository(db *gorm.DB) domainclip.WriteRepository {
 	return &clipWriteRepository{db: db}
 }
 
-func (r *clipWriteRepository) WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(ContextWithTx(ctx, tx))
-	})
-}
-
 func (r *clipWriteRepository) Save(ctx context.Context, c *domainclip.Clip) error {
 	return DBWithContext(ctx, r.db).Create(clipModelFromDomain(c)).Error
 }

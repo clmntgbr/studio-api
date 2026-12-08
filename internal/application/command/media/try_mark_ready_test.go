@@ -7,6 +7,7 @@ import (
 	"time"
 
 	domainmedia "go-api/internal/domain/media"
+	"go-api/internal/fixtures/txfake"
 	appclock "go-api/internal/infrastructure/clock"
 
 	"github.com/google/uuid"
@@ -21,9 +22,6 @@ type fakeReadyMediaRepo struct {
 	updated *domainmedia.MediaFile
 }
 
-func (f *fakeReadyMediaRepo) WithTransaction(_ context.Context, fn func(context.Context) error) error {
-	return fn(context.Background())
-}
 func (f *fakeReadyMediaRepo) Save(context.Context, *domainmedia.MediaFile) error { panic("unused") }
 func (f *fakeReadyMediaRepo) Update(_ context.Context, m *domainmedia.MediaFile) error {
 	cp := *m
@@ -138,7 +136,7 @@ func TestTryMarkMediaReady_ReadyWithoutTextWhenDisabled(t *testing.T) {
 	for _, k := range requiredStepsForReady(repo.media, false) {
 		repo.steps[k] = &domainmedia.ProcessingStep{Kind: k, Status: domainmedia.StepStatusCompleted}
 	}
-	if err := tryMarkMediaReady(context.Background(), testClk, repo, nil, id); err != nil {
+	if err := tryMarkMediaReady(context.Background(), txfake.Passthrough{}, testClk, repo, nil, id); err != nil {
 		t.Fatal(err)
 	}
 	if repo.media.Status != domainmedia.StatusReady {
@@ -160,7 +158,7 @@ func TestTryMarkMediaReady_WaitsForLLM(t *testing.T) {
 		}
 		repo.steps[k] = &domainmedia.ProcessingStep{Kind: k, Status: domainmedia.StepStatusCompleted}
 	}
-	if err := tryMarkMediaReady(context.Background(), testClk, repo, nil, id); err != nil {
+	if err := tryMarkMediaReady(context.Background(), txfake.Passthrough{}, testClk, repo, nil, id); err != nil {
 		t.Fatal(err)
 	}
 	if repo.media.Status != domainmedia.StatusProcessing {
@@ -170,7 +168,7 @@ func TestTryMarkMediaReady_WaitsForLLM(t *testing.T) {
 	repo.steps[domainmedia.StepLLM] = &domainmedia.ProcessingStep{
 		Kind: domainmedia.StepLLM, Status: domainmedia.StepStatusCompleted,
 	}
-	if err := tryMarkMediaReady(context.Background(), testClk, repo, nil, id); err != nil {
+	if err := tryMarkMediaReady(context.Background(), txfake.Passthrough{}, testClk, repo, nil, id); err != nil {
 		t.Fatal(err)
 	}
 	if repo.media.Status != domainmedia.StatusReady {
@@ -188,7 +186,7 @@ func TestTryMarkMediaReady_IgnoresRendering(t *testing.T) {
 			domainmedia.StepProxy: {Status: domainmedia.StepStatusCompleted},
 		},
 	}
-	if err := tryMarkMediaReady(context.Background(), testClk, repo, nil, id); err != nil {
+	if err := tryMarkMediaReady(context.Background(), txfake.Passthrough{}, testClk, repo, nil, id); err != nil {
 		t.Fatal(err)
 	}
 	if repo.media.Status != domainmedia.StatusRendering {
