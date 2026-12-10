@@ -163,3 +163,43 @@ func TestBuild_SpeechSpansProtectQuietWordsFromSilence(t *testing.T) {
 		t.Fatalf("speech island missing: %#v", out.Segments)
 	}
 }
+
+func TestBuild_SpeechSpansDoNotBlockFillerCuts(t *testing.T) {
+	fillerID := uuid.New()
+	// Short filler (300ms) abutting the next word — must survive speech-min merge + cut context.
+	out := Build(Input{
+		MediaID:    uuid.New(),
+		DurationMs: 10_000,
+		Detections: []Detection{
+			{ID: uuid.New(), Kind: KindSilence, SourceStartMs: 2000, SourceEndMs: 8000},
+			{ID: fillerID, Kind: KindFiller, SourceStartMs: 4500, SourceEndMs: 4800},
+		},
+		SpeechSpans: []SpeechSpan{
+			{StartMs: 4000, EndMs: 4500},
+			{StartMs: 4500, EndMs: 4800}, // filler word itself
+			{StartMs: 4800, EndMs: 6000},
+		},
+		Config: Config{
+			SilenceEnabled:       true,
+			SilenceMinDurationMs: 500,
+			PaddingBeforeMs:      0,
+			PaddingAfterMs:       0,
+			SpeechMinDurationMs:  300,
+			CutContextMs:         250,
+		},
+	})
+	for _, s := range out.Segments {
+		if overlapMs(s.SourceStartMs, s.SourceEndMs, 4500, 4800) > 0 {
+			t.Fatalf("filler span still kept in segment %#v", s)
+		}
+	}
+	var fillerRemoved bool
+	for _, d := range out.Decisions {
+		if d.DetectionID == fillerID && d.Action == ActionRemove {
+			fillerRemoved = true
+		}
+	}
+	if !fillerRemoved {
+		t.Fatalf("expected filler remove decision, got %#v", out.Decisions)
+	}
+}

@@ -128,9 +128,13 @@ func TestRequiredStepsForReady_NoAudio(t *testing.T) {
 func TestTryMarkMediaReady_ReadyWithoutTextWhenDisabled(t *testing.T) {
 	has := true
 	id := uuid.New()
+	cfg := domainmedia.DefaultConfiguration(testClk, id)
+	cfg.FillersEnabled = false
+	cfg.RepetitionsEnabled = false
+	cfg.FalseStartsEnabled = false
 	repo := &fakeReadyMediaRepo{
 		media: &domainmedia.MediaFile{ID: id, Status: domainmedia.StatusProcessing, HasAudio: &has},
-		cfg:   domainmedia.DefaultConfiguration(testClk, id), // text detectors off
+		cfg:   cfg,
 		steps: map[domainmedia.StepKind]*domainmedia.ProcessingStep{},
 	}
 	for _, k := range requiredStepsForReady(repo.media, false) {
@@ -155,7 +159,7 @@ func TestTryMarkMediaReady_WaitsForLLM(t *testing.T) {
 		cfg:   domainmedia.DefaultConfiguration(testClk, id),
 		steps: map[domainmedia.StepKind]*domainmedia.ProcessingStep{},
 	}
-	for _, k := range requiredStepsForReady(repo.media, false) {
+	for _, k := range requiredStepsForReady(repo.media, true) {
 		if k == domainmedia.StepLLM {
 			continue
 		}

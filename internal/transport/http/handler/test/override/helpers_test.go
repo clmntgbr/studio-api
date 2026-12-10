@@ -10,6 +10,7 @@ import (
 	"go-api/internal/transport/http/testutil"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
 )
 
 type mockCreate struct {
@@ -53,21 +54,43 @@ func (m *mockDelete) Handle(_ context.Context, cmd overridecmd.DeleteCommand) er
 	return m.err
 }
 
+type mockList struct {
+	calls int
+	last  uuid.UUID
+	out   []domaindetection.Override
+	err   error
+}
+
+func (m *mockList) ListOverridesByMedia(_ context.Context, mediaFileID uuid.UUID) ([]domaindetection.Override, error) {
+	m.calls++
+	m.last = mediaFileID
+	return m.out, m.err
+}
+
 func mount(create *mockCreate, del *mockDelete, withUser bool) *fiber.App {
+	return mountWithList(create, del, nil, withUser)
+}
+
+func mountWithList(create *mockCreate, del *mockDelete, list *mockList, withUser bool) *fiber.App {
 	if create == nil {
 		create = &mockCreate{}
 	}
 	if del == nil {
 		del = &mockDelete{}
 	}
-	h := handler.NewOverrideHandler(create, del)
+	if list == nil {
+		list = &mockList{}
+	}
+	h := handler.NewOverrideHandler(create, del, list)
 	app := testutil.NewTestApp()
 	auth := testutil.WithUserWithoutProject(testutil.TestUserID)
 	if withUser {
+		app.Get("/api/media/:id/overrides", auth, h.ListByMedia)
 		app.Post("/api/media/:id/overrides", auth, h.Create)
 		app.Delete("/api/overrides/:id", auth, h.Delete)
 		return app
 	}
+	app.Get("/api/media/:id/overrides", h.ListByMedia)
 	app.Post("/api/media/:id/overrides", h.Create)
 	app.Delete("/api/overrides/:id", h.Delete)
 	return app

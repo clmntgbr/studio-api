@@ -14,10 +14,36 @@ import (
 type OverrideHandler struct {
 	createHandler overrideCreateHandler
 	deleteHandler overrideDeleteHandler
+	listReader    overrideListReader
 }
 
-func NewOverrideHandler(createHandler overrideCreateHandler, deleteHandler overrideDeleteHandler) *OverrideHandler {
-	return &OverrideHandler{createHandler: createHandler, deleteHandler: deleteHandler}
+func NewOverrideHandler(
+	createHandler overrideCreateHandler,
+	deleteHandler overrideDeleteHandler,
+	listReader overrideListReader,
+) *OverrideHandler {
+	return &OverrideHandler{createHandler: createHandler, deleteHandler: deleteHandler, listReader: listReader}
+}
+
+// ListByMedia returns the user's keep/remove overrides for a media, so the
+// editor can show them and delete one after a reload.
+func (h *OverrideHandler) ListByMedia(c fiber.Ctx) error {
+	if _, err := httpctx.GetUser(c); err != nil {
+		return err
+	}
+	mediaID, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "Invalid media id"})
+	}
+	overrides, err := h.listReader.ListOverridesByMedia(c.Context(), mediaID)
+	if err != nil {
+		return httperr.Fail(err, "Failed to list overrides")
+	}
+	out := make([]presenter.OverrideResponse, 0, len(overrides))
+	for i := range overrides {
+		out = append(out, presenter.NewOverrideResponse(&overrides[i]))
+	}
+	return c.Status(fiber.StatusOK).JSON(out)
 }
 
 type createOverrideBody struct {

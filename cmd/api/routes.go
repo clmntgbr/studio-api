@@ -72,6 +72,7 @@ func setupDetectionRoutes(api fiber.Router, container *di.Container) {
 }
 
 func setupOverrideRoutes(api fiber.Router, container *di.Container) {
+	api.Get("/media/:id/overrides", container.OverrideHandler.ListByMedia)
 	api.Post("/media/:id/overrides", container.OverrideHandler.Create)
 	api.Delete("/overrides/:id", container.OverrideHandler.Delete)
 }

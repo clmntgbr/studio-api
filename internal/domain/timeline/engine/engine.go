@@ -126,7 +126,8 @@ func Build(in Input) Output {
 	}
 
 	decisions := make([]Decision, 0, len(in.Detections))
-	var remove []interval
+	var silenceRemove []interval
+	var otherRemove []interval
 
 	for _, d := range in.Detections {
 		action := autoAction(d, cfg)
@@ -148,10 +149,10 @@ func Build(in Input) Output {
 			if !ok {
 				continue
 			}
-			remove = append(remove, interval{start: start, end: end, reason: CutSilence})
+			silenceRemove = append(silenceRemove, interval{start: start, end: end, reason: CutSilence})
 			continue
 		}
-		remove = append(remove, interval{start: d.SourceStartMs, end: d.SourceEndMs, reason: cutReasonFor(d.Kind)})
+		otherRemove = append(otherRemove, interval{start: d.SourceStartMs, end: d.SourceEndMs, reason: cutReasonFor(d.Kind)})
 	}
 
 	// Manual removes without a matching detection.
@@ -162,17 +163,19 @@ func Build(in Input) Output {
 		if coversDetection(ov, in.Detections) {
 			continue
 		}
-		remove = append(remove, interval{start: ov.SourceStartMs, end: ov.SourceEndMs, reason: CutManual})
+		otherRemove = append(otherRemove, interval{start: ov.SourceStartMs, end: ov.SourceEndMs, reason: CutManual})
 	}
 
-	// keep overrides without kind protect ranges from removal.
-	protected := make([]interval, 0)
+	// keep overrides without kind protect ranges from any removal.
+	keepProtected := make([]interval, 0)
 	for _, ov := range in.Overrides {
 		if ov.Action == ActionKeep && ov.Kind == nil {
-			protected = append(protected, interval{start: ov.SourceStartMs, end: ov.SourceEndMs})
+			keepProtected = append(keepProtected, interval{start: ov.SourceStartMs, end: ov.SourceEndMs})
 		}
 	}
 	// Transcript words: aggressive silence often eats quiet speech — keep those spans.
+	// Only silence is punched out: fillers / repetitions / false starts must still cut.
+	speechProtected := make([]interval, 0, len(in.SpeechSpans))
 	for _, sp := range in.SpeechSpans {
 		if sp.EndMs <= sp.StartMs {
 			continue
@@ -181,16 +184,20 @@ func Build(in Input) Output {
 		if start < 0 {
 			start = 0
 		}
-		protected = append(protected, interval{
+		speechProtected = append(speechProtected, interval{
 			start: start,
 			end:   sp.EndMs + speechProtectPadMs,
 		})
 	}
-	remove = subtractProtected(mergeIntervals(remove), protected)
+	silenceProtected := append(append([]interval(nil), keepProtected...), speechProtected...)
+	silenceRemove = subtractProtected(mergeIntervals(silenceRemove), silenceProtected)
+	otherRemove = subtractProtected(mergeIntervals(otherRemove), keepProtected)
+	remove := mergeIntervals(append(silenceRemove, otherRemove...))
 
 	keeps := complement(in.DurationMs, remove)
-	keeps = dropMicroAndMerge(keeps, cfg.SpeechMinDurationMs)
-	keeps = applyCutContext(keeps, cfg.CutContextMs)
+	// Hard gaps (fillers / repetitions / …) must survive micro-merge and cut-context.
+	keeps = dropMicroAndMerge(keeps, cfg.SpeechMinDurationMs, otherRemove)
+	keeps = applyCutContext(keeps, cfg.CutContextMs, otherRemove)
 
 	segments := make([]Segment, 0, len(keeps))
 	var outCursor int64
@@ -398,7 +405,7 @@ func complement(durationMs int64, remove []interval) []interval {
 	return keeps
 }
 
-func dropMicroAndMerge(keeps []interval, speechMinMs int) []interval {
+func dropMicroAndMerge(keeps []interval, speechMinMs int, hardGaps []interval) []interval {
 	if len(keeps) == 0 {
 		return nil
 	}
@@ -413,11 +420,13 @@ func dropMicroAndMerge(keeps []interval, speechMinMs int) []interval {
 	if len(filtered) == 0 {
 		return nil
 	}
+	hardGaps = mergeIntervals(hardGaps)
 	out := []interval{filtered[0]}
 	for _, cur := range filtered[1:] {
 		last := &out[len(out)-1]
-		// Merge keep islands separated by short residual gaps (micro-silence leftovers).
-		if cur.start-last.end < 400 {
+		// Merge keep islands separated by short residual gaps (micro-silence leftovers),
+		// but never bridge intentional non-silence cuts.
+		if cur.start-last.end < 400 && !overlapsAny(last.end, cur.start, hardGaps) {
 			last.end = cur.end
 			continue
 		}
@@ -428,11 +437,13 @@ func dropMicroAndMerge(keeps []interval, speechMinMs int) []interval {
 
 // applyCutContext starts each keep after a cut up to contextMs earlier (into the gap)
 // so the resume has lead-in from just before the next speech. Abutting keeps merge.
-func applyCutContext(keeps []interval, contextMs int) []interval {
+// Lookback never eats into hardGaps (fillers / repetitions / false starts / manual).
+func applyCutContext(keeps []interval, contextMs int, hardGaps []interval) []interval {
 	if contextMs <= 0 || len(keeps) < 2 {
 		return keeps
 	}
 	ctx := int64(contextMs)
+	hardGaps = mergeIntervals(hardGaps)
 	out := []interval{keeps[0]}
 	for i := 1; i < len(keeps); i++ {
 		cur := keeps[i]
@@ -444,6 +455,15 @@ func applyCutContext(keeps []interval, contextMs int) []interval {
 		if lookback < 0 {
 			lookback = 0
 		}
+		// Stay after any hard cut that sits in this gap.
+		for _, h := range hardGaps {
+			if h.end <= prev.end || h.start >= cur.start {
+				continue
+			}
+			if h.end > lookback {
+				lookback = h.end
+			}
+		}
 		cur.start = lookback
 		if cur.start <= prev.end {
 			if cur.end > prev.end {
@@ -454,6 +474,15 @@ func applyCutContext(keeps []interval, contextMs int) []interval {
 		out = append(out, cur)
 	}
 	return out
+}
+
+func overlapsAny(from, to int64, spans []interval) bool {
+	for _, s := range spans {
+		if overlapMs(from, to, s.start, s.end) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func findRemoveReason(remove []interval, from, to int64) CutReason {

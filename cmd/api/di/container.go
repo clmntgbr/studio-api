@@ -210,7 +210,7 @@ func NewContainer(db *gorm.DB, env *config.Config) (*Container, error) {
 		),
 		PlaybackHandler:  httphandler.NewPlaybackHandler(getPlaybackHandler, getStreamHandler),
 		DetectionHandler: httphandler.NewDetectionHandler(listDetectionsHandler),
-		OverrideHandler:  httphandler.NewOverrideHandler(createOverrideHandler, deleteOverrideHandler),
+		OverrideHandler:  httphandler.NewOverrideHandler(createOverrideHandler, deleteOverrideHandler, detectionReadRepo),
 		SubtitleStyleHandler: httphandler.NewSubtitleStyleHandler(
 			createSubtitleStyle,
 			updateSubtitleStyle,
