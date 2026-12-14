@@ -33,6 +33,42 @@ func (r *clipWriteRepository) DeleteByMediaAndOrigin(ctx context.Context, mediaF
 		Delete(&model.ClipModel{}).Error
 }
 
+func (r *clipWriteRepository) ListSelectedByMediaAndOrigin(ctx context.Context, mediaFileID uuid.UUID, origin string) ([]domainclip.Clip, error) {
+	var rows []model.ClipModel
+	err := DBWithContext(ctx, r.db).
+		Where("media_file_id = ? AND origin = ? AND selected", mediaFileID, origin).
+		Order("source_start_ms ASC").
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domainclip.Clip, 0, len(rows))
+	for _, m := range rows {
+		out = append(out, domainclip.Clip{
+			ID:            m.ID,
+			MediaFileID:   m.MediaFileID,
+			SourceStartMs: m.SourceStartMs,
+			SourceEndMs:   m.SourceEndMs,
+			Origin:        m.Origin,
+			Score:         m.Score,
+			Hook:          m.Hook,
+			Reason:        m.Reason,
+			Title:         m.Title,
+			Description:   m.Description,
+			Hashtags:      []string(m.Hashtags),
+			Selected:      m.Selected,
+			CreatedAt:     m.CreatedAt,
+		})
+	}
+	return out, nil
+}
+
+func (r *clipWriteRepository) DeleteUnselectedByMediaAndOrigin(ctx context.Context, mediaFileID uuid.UUID, origin string) error {
+	return DBWithContext(ctx, r.db).
+		Where("media_file_id = ? AND origin = ? AND NOT selected", mediaFileID, origin).
+		Delete(&model.ClipModel{}).Error
+}
+
 func clipModelFromDomain(c *domainclip.Clip) *model.ClipModel {
 	tags := c.Hashtags
 	if tags == nil {

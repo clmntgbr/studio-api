@@ -130,16 +130,12 @@ func (a *MockAnalyzer) buildClips(words []Word) []ClipHit {
 	if !ok {
 		return nil
 	}
-	first, last = ExpandClipBounds(words, first, last)
-	if words[last].SourceEndMs-words[first].SourceStartMs < ViralClipMinMs {
-		return nil
-	}
 	score := 0.61
 	hook := words[first].Text
 	title := truncateRunes("Highlight: "+hook, 80)
 	return []ClipHit{{
 		SourceStartMs: words[first].SourceStartMs,
-		SourceEndMs:   words[last].SourceEndMs,
+		SourceEndMs:   words[last].SourceEndMs, // shaped by PostProcessClips
 		Score:         score,
 		Hook:          hook,
 		Reason:        "heuristic mid-video highlight (~45s)",

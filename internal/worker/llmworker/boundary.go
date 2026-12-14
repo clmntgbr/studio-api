@@ -5,7 +5,7 @@ import (
 	"unicode"
 )
 
-// Viral short duration band (source time).
+// Viral short duration band, in estimated spoken time (see spokenMs).
 const (
 	ViralClipMinMs    int64 = 25_000
 	ViralClipTargetMs int64 = 45_000
@@ -45,38 +45,6 @@ func ResolveBounds(words []Word, startMs, endMs int64) (first, last int, ok bool
 		return 0, 0, false
 	}
 	return first, last, true
-}
-
-// ExpandClipBounds grows/shrinks word indices toward the viral duration band.
-func ExpandClipBounds(words []Word, first, last int) (int, int) {
-	if len(words) == 0 || first < 0 || last < first || last >= len(words) {
-		return first, last
-	}
-	dur := func() int64 { return words[last].SourceEndMs - words[first].SourceStartMs }
-	for dur() < ViralClipMinMs && (first > 0 || last < len(words)-1) {
-		grew := false
-		switch {
-		case last < len(words)-1 && dur() < ViralClipTargetMs:
-			last++
-			grew = true
-		case first > 0:
-			first--
-			grew = true
-		case last < len(words)-1:
-			last++
-			grew = true
-		}
-		if !grew {
-			break
-		}
-		if dur() >= ViralClipMaxMs {
-			break
-		}
-	}
-	for dur() > ViralClipMaxMs && last > first {
-		last--
-	}
-	return first, last
 }
 
 func isSentenceEnd(text string) bool {

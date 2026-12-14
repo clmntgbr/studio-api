@@ -130,9 +130,18 @@ func (h *ApplyLLMResultHandler) Handle(ctx context.Context, cmd ApplyLLMResultCo
 		})
 		chapterArtifact := domainllmartifact.New(h.clock, m.ID, "chapters", chaptersPayload, &provider)
 
+		// Clips the user checked survive a re-analysis; new candidates that
+		// mostly repeat one of them are dropped instead of duplicating it.
+		keptClips, err := h.clips.ListSelectedByMediaAndOrigin(txCtx, m.ID, "llm")
+		if err != nil {
+			return err
+		}
 		clipItems := make([]*domainclip.Clip, 0, len(cmd.Clips))
 		for _, c := range cmd.Clips {
 			if c.SourceEndMs <= c.SourceStartMs {
+				continue
+			}
+			if overlapsKeptClip(keptClips, c.SourceStartMs, c.SourceEndMs) {
 				continue
 			}
 			clip := domainclip.New(h.clock, m.ID, c.SourceStartMs, c.SourceEndMs, "llm")
@@ -172,7 +181,7 @@ func (h *ApplyLLMResultHandler) Handle(ctx context.Context, cmd ApplyLLMResultCo
 		if err := h.artifacts.Save(txCtx, chapterArtifact); err != nil {
 			return err
 		}
-		if err := h.clips.DeleteByMediaAndOrigin(txCtx, m.ID, "llm"); err != nil {
+		if err := h.clips.DeleteUnselectedByMediaAndOrigin(txCtx, m.ID, "llm"); err != nil {
 			return err
 		}
 		for _, c := range clipItems {
@@ -192,4 +201,19 @@ func (h *ApplyLLMResultHandler) Handle(ctx context.Context, cmd ApplyLLMResultCo
 		return fmt.Errorf("apply llm result: %w", err)
 	}
 	return mediacmd.TryMarkMediaReady(ctx, h.tx, h.clock, h.media, h.outbox, cmd.MediaID)
+}
+
+// keptClipOverlapShare: a candidate covering at least this share of the
+// shorter range repeats a kept clip.
+const keptClipOverlapShare = 0.5
+
+func overlapsKeptClip(kept []domainclip.Clip, startMs, endMs int64) bool {
+	for _, k := range kept {
+		overlap := min(endMs, k.SourceEndMs) - max(startMs, k.SourceStartMs)
+		shorter := min(endMs-startMs, k.SourceEndMs-k.SourceStartMs)
+		if overlap > 0 && shorter > 0 && float64(overlap) >= keptClipOverlapShare*float64(shorter) {
+			return true
+		}
+	}
+	return false
 }

@@ -64,26 +64,39 @@ func TestNewAnalyzer_MockUsesFileMock(t *testing.T) {
 	}
 }
 
-func TestWritePackedTranscript_GroupsAndCaps(t *testing.T) {
-	words := make([]Word, 0, 40)
-	for i := 0; i < 40; i++ {
-		words = append(words, Word{
-			Text:          "w",
-			SourceStartMs: int64(i * 100),
-			SourceEndMs:   int64(i*100 + 90),
-		})
+func TestWriteSentenceTranscript_EndsLinesOnSentences(t *testing.T) {
+	texts := strings.Fields("So here is the thing. I tried this for a whole year and it changed everything. Short one. Then we moved on to the next part of the story and kept going.")
+	words := make([]Word, 0, len(texts))
+	for i, tx := range texts {
+		words = append(words, Word{Text: tx, SourceStartMs: int64(i * 300), SourceEndMs: int64(i*300 + 250)})
 	}
 	var b strings.Builder
-	writePackedTranscript(&b, words, 10, 80)
-	out := b.String()
-	if !strings.Contains(out, "[0-") {
-		t.Fatalf("missing start bound: %q", out)
+	writeSentenceTranscript(&b, words, 10_000)
+	lines := strings.Split(strings.TrimSpace(b.String()), "\n")
+	for _, l := range lines[:len(lines)-1] {
+		if !strings.HasSuffix(l, ".") {
+			t.Fatalf("line does not end on a sentence: %q", l)
+		}
 	}
-	if !strings.Contains(out, "…(truncated)") {
-		t.Fatalf("expected truncation: %q", out)
+	// "Short one." is under the minimum, so it joins the previous sentence.
+	if len(lines) != 2 {
+		t.Fatalf("lines=%d %q", len(lines), b.String())
 	}
-	lines := strings.Count(out, "\n")
-	if lines < 1 || lines > 4 {
-		t.Fatalf("unexpected line count=%d out=%q", lines, out)
+}
+
+func TestWriteSentenceTranscript_UnpunctuatedCapsAndTruncates(t *testing.T) {
+	words := make([]Word, 0, 100)
+	for i := 0; i < 100; i++ {
+		words = append(words, Word{Text: "w", SourceStartMs: int64(i * 100), SourceEndMs: int64(i*100 + 90)})
+	}
+	var b strings.Builder
+	writeSentenceTranscript(&b, words, 10_000)
+	if got := strings.Count(b.String(), "\n"); got != 4 {
+		t.Fatalf("want 4 lines of <=30 words, got %d: %q", got, b.String())
+	}
+	b.Reset()
+	writeSentenceTranscript(&b, words, 80)
+	if !strings.Contains(b.String(), "…(truncated)") {
+		t.Fatalf("expected truncation: %q", b.String())
 	}
 }

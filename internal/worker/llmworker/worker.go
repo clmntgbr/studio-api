@@ -165,14 +165,13 @@ func handle(ctx context.Context, cfg Config, store *s3store.Client, analyzer Ana
 	}
 
 	runner.LogProgressErr("llm", publishProgress(ctx, bus, msg, 40, "analyze", "Running LLM analysis"))
+	// Analyzers retry per call (one LLM request per transcript window).
 	result, err := analyzer.Analyze(ctx, words, req.Tasks, req.Language)
 	if err != nil {
-		// One retry for invalid / transient provider errors.
-		result, err = analyzer.Analyze(ctx, words, req.Tasks, req.Language)
-		if err != nil {
-			return finish(ctx, bus, d, msg, runner.Result{Code: "analyze", Message: err.Error(), Retryable: true})
-		}
+		return finish(ctx, bus, d, msg, runner.Result{Code: "analyze", Message: err.Error(), Retryable: true})
 	}
+	// Sentence-aligned edges, spoken-duration band, dedupe, 1 clip / 5 min cap.
+	result.Clips = PostProcessClips(words, result.Clips)
 
 	artifactsKey := fmt.Sprintf("media/%s/analysis/llm.json", req.MediaID)
 	artifactBody, _ := json.Marshal(result)
